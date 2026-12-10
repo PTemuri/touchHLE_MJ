@@ -8,7 +8,7 @@
 use super::NSTimeInterval;
 use crate::frameworks::foundation::ns_string;
 use crate::libc::mach::host::PHYSICAL_MEMORY;
-use crate::objc::{id, msg, msg_class, objc_classes, ClassExports};
+use crate::objc::{autorelease, id, msg, msg_class, objc_classes, ClassExports};
 use crate::Environment;
 use std::time::Instant;
 
@@ -53,6 +53,13 @@ pub const CLASSES: ClassExports = objc_classes! {
 - (u64)physicalMemory {
     assert_process_info_singleton(env, this); // TODO
     PHYSICAL_MEMORY.into()
+}
+
+- (id)globallyUniqueString {
+    let uuid = uuid::Uuid::new_v4().hyphenated().to_string().to_uppercase();
+    let uptime = env.startup_time.elapsed().as_nanos();
+    let string = ns_string::from_rust_string(env, format!("{}-{}-{:016X}", uuid, std::process::id(), uptime));
+    autorelease(env, string)
 }
 
 - (id)processName {

@@ -10,7 +10,10 @@ use super::ns_property_list_serialization::{
     deserialize_plist_from_file, NSPropertyListBinaryFormat_v1_0,
 };
 use super::ns_string::{from_rust_string, get_static_str, to_rust_string};
-use super::{_nib_archive_decoder, ns_array, ns_keyed_unarchiver, ns_string, ns_url, NSUInteger};
+use super::{
+    _nib_archive_decoder, ns_array, ns_keyed_unarchiver, ns_string, ns_url, NSComparisonResult,
+    NSOrderedSame, NSUInteger,
+};
 use crate::abi::{CallFromHost, GuestFunction, VaList};
 use crate::frameworks::core_foundation::{CFHashCode, CFIndex};
 use crate::frameworks::foundation::ns_enumerator::{
@@ -25,8 +28,8 @@ use crate::frameworks::foundation::ns_keyed_archiver::{
 use crate::fs::GuestPath;
 use crate::mem::{ConstPtr, MutPtr, Ptr, SafeRead};
 use crate::objc::{
-    autorelease, id, msg, msg_class, nil, objc_classes, release, retain, Class, ClassExports,
-    HostObject, NSZonePtr,
+    autorelease, id, msg, msg_class, msg_send, nil, objc_classes, release, retain, Class,
+    ClassExports, HostObject, NSZonePtr, SEL,
 };
 use crate::{impl_HostObject_with_superclass, Environment};
 use std::collections::hash_map::Entry;
@@ -471,6 +474,27 @@ pub const CLASSES: ClassExports = objc_classes! {
 }
 
 // TODO
+
+- (id)keysSortedByValueUsingSelector:(SEL)comparator {
+    let keys: id = msg![env; this allKeys];
+    let count: NSUInteger = msg![env; keys count];
+    let mut keys_and_values = Vec::new();
+    for i in 0..count {
+        let key: id = msg![env; keys objectAtIndex:i];
+        let value: id = msg![env; this objectForKey:key];
+        keys_and_values.push((key, value));
+    }
+    keys_and_values.sort_by(|&(_, a), &(_, b)| {
+        let result: NSComparisonResult = msg_send(env, (a, comparator, b));
+        result.cmp(&NSOrderedSame)
+    });
+    let sorted_keys = keys_and_values
+        .into_iter()
+        .map(|(key, _)| retain(env, key))
+        .collect();
+    let sorted_keys = ns_array::from_vec(env, sorted_keys);
+    autorelease(env, sorted_keys)
+}
 
 - (id)valueForKey:(id)key { // NSString*
     let key_str = to_rust_string(env, key);
