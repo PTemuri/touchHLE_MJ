@@ -1,0 +1,66 @@
+/*
+ * This Source Code Form is subject to the terms of the Mozilla Public
+ * License, v. 2.0. If a copy of the MPL was not distributed with this
+ * file, You can obtain one at https://mozilla.org/MPL/2.0/.
+ */
+package org.touchhle.android
+
+class GameOptions(
+    var orientation: String = "",
+    var scale: Int = 1,
+    var networkAccess: Boolean = false,
+    var other: String = "",
+) {
+    fun text(): String {
+        val options = ArrayList<String>()
+        if (orientation.isNotEmpty()) {
+            options.add(orientation)
+        }
+        if (scale > 1) {
+            options.add("--scale-hack=$scale")
+        }
+        if (networkAccess) {
+            options.add(NETWORK_ACCESS)
+        }
+        options.addAll(other.trim().split(Regex("\\s+")).filter { it.isNotEmpty() })
+        return options.joinToString(" ")
+    }
+
+    companion object {
+        const val NETWORK_ACCESS = "--allow-network-access"
+        val ORIENTATIONS = listOf(
+            "" to "Chosen by the game",
+            "--landscape-left" to "Landscape, turned left",
+            "--landscape-right" to "Landscape, turned right",
+            "--upside-down" to "Upside down",
+        )
+        val SCALES = listOf(
+            1 to "1× (original)",
+            2 to "2×",
+            3 to "3×",
+            4 to "4×",
+        )
+
+        fun parse(text: String): GameOptions {
+            val options = GameOptions()
+            val other = ArrayList<String>()
+            for (option in text.trim().split(Regex("\\s+")).filter { it.isNotEmpty() }) {
+                val scale = option.removePrefix("--scale-hack=").toIntOrNull()
+                when {
+                    ORIENTATIONS.any { it.first == option } -> options.orientation = option
+                    option.startsWith("--scale-hack=") && SCALES.any { it.first == scale } ->
+                        options.scale = scale!!
+                    option == NETWORK_ACCESS -> options.networkAccess = true
+                    else -> other.add(option)
+                }
+            }
+            options.other = other.joinToString(" ")
+            return options
+        }
+
+        fun problem(other: String): String? {
+            val bad = other.trim().split(Regex("\\s+")).firstOrNull { it.isNotEmpty() && !it.startsWith("--") }
+            return bad?.let { "“$it” is not an option: options start with --" }
+        }
+    }
+}
