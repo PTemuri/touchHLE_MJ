@@ -1,0 +1,112 @@
+# Roadmap
+
+Planned work for this fork, in the order it is meant to be done. Each stage lists what it covers and when it counts as finished. The current per-version state is in the [README](../README.md#status) and in [mega-jump.md](mega-jump.md).
+
+## 0. Repository pages and continuous builds
+
+Make the pages GitHub shows for this repository describe the fork instead of repeating touchHLE's, and build every push.
+
+* `CONTRIBUTING.md`: contributions go to [touchHLE](https://github.com/touchHLE/touchHLE). This fork takes only Mega Jump issues and pull requests that cannot go there. Link to touchHLE's own contribution rules instead of copying them.
+* `CODE_OF_CONDUCT.md`: short statement for this fork with a link to touchHLE's.
+* `.github/ISSUE_TEMPLATE`: one Mega Jump bug template (game version, device, touchHLE build, log file); everything else points to touchHLE's issue tracker.
+* Repository description, topics and website link; default branch `megajump-fixes`.
+* Links inside the app (the `touchHLE.org` button, copyright pages) keep pointing at touchHLE, with a line identifying the fork.
+* Run the build workflow for `megajump-fixes` (it only runs for `trunk` today) and attach the Android build of every push as a pre-release.
+
+Finished when no page on the repository reads as if this were the touchHLE project itself, and every push produces an installable build.
+
+## 1. Mega Jump up to version 16
+
+Covers every build up to and including the 16.x series, minor versions included.
+
+* 16.0.2: a full round through the results screen, then store, settings and repeated rounds.
+* Look for further unencrypted builds of 16.x and earlier, and add each one to the tested table with its checksum.
+* Separate save data per build. Today all builds with the same bundle identifier share one sandbox, so switching versions mixes their saves.
+* Regression runs on every playable build after each change.
+* Manual checks on a device: audible sound and tilt control in each build.
+
+Finished when every available build up to 16.x is listed as Playable with a full round, progress saved across launches, no crash in menus reachable offline, and the manual checks done.
+
+## 2. Replays and debugging aids
+
+Every later stage needs regression runs across all playable builds. Today a run is scripted taps and someone reading screenshots.
+
+* Input recording and replay: touch, accelerometer, timing and random seed.
+* A command that replays a recording unattended and reports whether it reached the expected end, with frame times.
+* One recorded round per playable build, kept with the tests.
+* A debugging mode that keeps freed Objective-C objects as zombies and reports any message sent to them, with the history of the object.
+
+Finished when the regression run for all playable builds is one command with a pass or fail result.
+
+## 3. Android interface
+
+* Library of added apps: name, version, icon, last played, with one entry per build.
+* Add `.ipa` files from any folder through the system file picker, and by opening an `.ipa` from another app.
+* Per-app options in the interface instead of editing `touchHLE_options.txt`.
+* Remove, rename and reset-save actions.
+
+Finished when a new user can install the app, add a game and change its options without a file manager or a text editor.
+
+## 4. Online features
+
+* Start with leaderboards, one Mega Jump version first.
+* Map what each version talks to: OpenFeint (2.x to 16.x), Game Center (12.x and later), the game's own `megajump.net` endpoints.
+* Replace the faked OpenFeint and Game Kit score classes with host implementations that talk to a small score service.
+* Local server first. Basic protection: per-install key, signed submissions, server-side limits on score, rate and round duration.
+* Then compare free hosting options.
+* Before any public hosting, write down what is stored (names, scores, install keys), for how long, and how a player removes it.
+* The game's original network requests stay off; only the replacement service is reachable.
+
+Finished when two devices on the same network see each other's scores in the game's own leaderboard screen.
+
+## 5. Performance and sanitizing
+
+* Frame time and CPU profiling on the device for each playable build, using the recorded rounds as benchmarks.
+* Sanitizer builds of the host code and fuzzing of the file parsers (Mach-O, plist, zip, images, audio).
+* Optimise what profiling shows.
+
+Finished when each playable build has a recorded baseline and the sanitizer and fuzzing runs are clean.
+
+## 6. Maintenance
+
+* Dependency review: remove unused crates, update the rest, record why each one is needed.
+* SDL: update SDL2 to its latest release. SDL3 is not planned; revisit only when a feature needs it, since the move would touch windowing, input, sensors and audio.
+* dynarmic, Boost and OpenAL Soft updates.
+* Android: build against the latest SDK, keep the minimum version low, 16 KB page size support, tests on more devices and Android versions.
+
+Finished when every dependency is current or has a written reason not to be, and the app runs on the oldest and newest supported Android versions.
+
+## 7. Android app, second round
+
+* Send an `.ipa` from one device to another through the system share sheet.
+* Whatever the first interface round left open.
+
+## 8. Release
+
+* Signed release builds from the workflow set up in stage 0, with the signing key kept in repository secrets.
+* Version numbering that shows both the touchHLE base and the fork revision.
+* Release notes with the supported Mega Jump versions; no game files in the repository or the releases.
+* Licence texts in the app and on the release page (source under MPL 2.0, binaries under GPL 3 or later).
+
+## 9. Mega Jump 17 and later, with their screen sizes
+
+These two belong together: the builds from 17 on need new runtime subsystems, and they are the ones that ship high-resolution art.
+
+Runtime, in this order:
+
+1. Blocks runtime (`_Block_copy`, `_Block_release`, block descriptors).
+2. ARC entry points (`objc_retain`, `objc_release`, `objc_storeStrong`, the autorelease-return functions).
+3. Grand Central Dispatch (`dispatch_once`, `dispatch_async`, main and global queues, groups, `dispatch_after`). 17.0.4 and 20.0.0 need up to here.
+4. For 21.0.4: weak references, dispatch sources and semaphores, runtime class creation, associated objects, and the iOS 5 to 8 classes it uses (`NSJSONSerialization`, `NSURLSession`, `AVPlayer`, gesture recognizers, `UIAlertController`).
+5. Look for the last released version and any other unencrypted builds from 17 on.
+
+Screen sizes:
+
+* iPhone 4 (640×960 at scale 2): `UIScreen.scale`, `contentScaleFactor`, `@2x` and `-hd` asset selection, layer and touch scaling.
+* iPhone 5 (640×1136) for builds that ship `Default-568h` launch images.
+* iPad for the universal builds.
+* Choice of device per app in the options, with a sensible default per build.
+
+High-resolution game art ships only in 20.0.0 and 21.0.4 (`-hd` atlases, iPad and 568h assets). Builds up to 16.x have at most a few `@2x` interface images, so device emulation changes little for them beyond what `--scale-hack` already does.
+
+Finished when 17.0.4, 20.0.0 and 21.0.4 are Playable, and a build with high-resolution assets renders them at native scale with touch input lined up.

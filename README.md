@@ -19,12 +19,14 @@ Current state of each tested Mega Jump version. This table is kept up to date as
 | 2.0.2 | 3.0 | Playable | Menu, player selection, level start, coins and scoring |
 | 2.0.7 | 3.0 | Playable | Menu, stage select, full round, Game Over |
 | 12.0.0 | 3.0 | Playable | Menu, store, settings, stage select, repeated rounds, saved high scores |
-| 16.0.2 | 3.0 | Main menu only | Stage select loads but draws no sprites |
-| 17.0.4 | 4.3 | Does not start | Needs the ARC runtime, blocks and Grand Central Dispatch |
-| 20.0.0 | 4.3 | Does not start | Needs the ARC runtime, blocks and Grand Central Dispatch |
-| 21.0.4 | 5.0 | Does not start | Needs the ARC runtime, blocks and Grand Central Dispatch |
+| 16.0.2 | 3.0 | Playable | Menu, stage select, store, repeated rounds, results screen; the weekly-rank picture is drawn upside down |
+| 17.0.4 | 4.3 | Does not start | Needs the ARC runtime, blocks and Grand Central Dispatch (roadmap stage 9) |
+| 20.0.0 | 4.3 | Does not start | Needs the ARC runtime, blocks and Grand Central Dispatch (roadmap stage 9) |
+| 21.0.4 | 5.0 | Does not start | Needs the ARC runtime, blocks and Grand Central Dispatch (roadmap stage 9) |
 
 [dev-docs/mega-jump.md](dev-docs/mega-jump.md) has the tested builds with their checksums, what works in each of them, and the full list of fixes.
+
+[dev-docs/roadmap.md](dev-docs/roadmap.md) is the plan of work for this fork.
 
 The game runs as if the device were offline. Leaderboards, sharing, the in-app store's purchases and promotional screens do nothing.
 

@@ -12,7 +12,7 @@ All builds are unencrypted. Testing was done with the Android build of this bran
 | 2.0.2 | 3.0 | 3.0 | armv6 | `1debe02a1e379baea816bd6c1523073c` | Playable |
 | 2.0.7 | 3.0 | 4.0 | armv6 | `b882f4ba61b41791f5e4b153c71338a5` | Playable |
 | 12.0.0 | 3.0 | 4.2 | armv6 | `1e44cf3c4f37e2788d23cdb10f70c98b` | Playable |
-| 16.0.2 | 3.0 | 5.0 | armv6 | `9933e2275d0fbf970a4e37e7f1b11519` | Main menu only |
+| 16.0.2 | 3.0 | 5.0 | armv6 | `9933e2275d0fbf970a4e37e7f1b11519` | Playable |
 | 17.0.4 | 4.3 | 6.0 | armv7 | `c83e7cc0e5e7cfcdd93ee31a615af93c` | Does not start |
 | 20.0.0 | 4.3 | 6.1 | armv7 | `a43996e5fde2851af1867b5bcab09df4` | Does not start |
 | 21.0.4 | 5.0 | 8.3 | armv7 | `af5bdf67c2465352066c433a1404028c` | Does not start |
@@ -22,10 +22,12 @@ What "Playable" covers:
 * 2.0, 2.0.2: main menu, player selection, level start, coin collection and scoring.
 * 2.0.7: main menu, stage select, a full round and the Game Over screen.
 * 12.0.0: first-launch feature screen, main menu, settings bar, store, stage select, several rounds in a row and the Game Over screen. High scores persist between launches.
+* 16.0.2: main menu, stage select with the worlds and stages from the bundled catalog, the how-to-play screen, seven rounds in a row, the Game Over screen with coins, high score and weekly rank, and the store pages. The catalog and the high score persist between launches.
 
 Remaining problems:
 
-* 16.0.2: the stage select screen finishes loading but none of its sprites are drawn. They come from `.pvr.ccz` texture atlases, which upload without errors.
+* 16.0.2: the character picture in the weekly-rank box of the Game Over screen is drawn upside down.
+* 16.0.2: after a crash that interrupted the end of a round, the next three launches crashed at the same point with a message sent to a freed object. It stopped once a round completed, and has not happened again in seventeen rounds, including on a fresh save.
 * 17.0.4, 20.0.0: built with ARC. They stop at the first call to `objc_release`.
 * 21.0.4: stops at the first call to `dispatch_once`.
 * 17.0.4 and later need the blocks runtime, Grand Central Dispatch and the ARC runtime functions, none of which exist in touchHLE.
@@ -34,6 +36,9 @@ Remaining problems:
 
 * The game runs as if the device were offline. HTTP requests fail with an error and socket connections stay pending, so no network traffic leaves the device.
 * OpenFeint, Facebook, Tapjoy, ShareKit, PlayHaven and Flurry are replaced by fake classes. Leaderboards, achievements, sharing and promotional screens do nothing.
+* 16.0.2 takes its list of worlds, stages and characters from the catalog of OpenFeint's store add-on (`OFXStore`). That add-on is real code in the app and is started when the game initialises OpenFeint. It reads the catalog from `ofx_offline_config.zip` inside the app bundle, so no network is involved. Price lookups through StoreKit fail as they do on an offline device, and nothing can be bought.
+* Keychain items are kept in `Library/Keychains/touchHLE_keychain.plist` inside the app's sandbox. OpenFeint stores the keys of its encrypted save files there.
+* The app picker shows each app's version under its name and sorts builds of the same app by version.
 * Tilt control uses the device accelerometer.
 * `--scale-hack=N` raises the rendering resolution. `--device-family=iPad` has no effect, the game is iPhone-only.
 
@@ -54,6 +59,8 @@ UIKit:
 * `-[UIApplication statusBarFrame]`.
 * `+[UIView setAnimationBeginsFromCurrentState:]`.
 * `-[UILabel setAdjustsFontSizeToFitWidth:]` no longer asserts.
+* `UIGraphicsBeginImageContext`, `UIGraphicsBeginImageContextWithOptions`, `UIGraphicsGetImageFromCurrentImageContext`, `UIGraphicsEndImageContext`.
+* `UIKeyboardFrameEndUserInfoKey`, `UIWindowLevelNormal`, `UIWindowLevelStatusBar`, `UIWindowLevelAlert`, `UIEdgeInsetsZero`, `UIBackgroundTaskInvalid`, `UIImagePickerControllerOriginalImage`.
 
 Foundation:
 
@@ -70,6 +77,19 @@ Foundation:
 * `-[NSFileHandle truncateFileAtOffset:]`.
 * `+[NSBundle bundleForClass:]`.
 * `-[NSURLCache initWithMemoryCapacity:diskCapacity:diskPath:]`, `+[NSURLCache setSharedURLCache:]`.
+* `NSException` and `NSAssertionHandler`. Raising an exception stops the emulator with its name and reason.
+* `-[NSObject conformsToProtocol:]`, using the protocol lists of the classes in the app binary.
+* `NSCalendar` and `NSDateComponents` for the Gregorian calendar in UTC.
+* `-[NSDateFormatter dateFromString:]`, quoted literals in date formats, `-[NSDateFormatter setLocale:]`, `-[NSDateFormatter setFormatterBehavior:]`.
+* `NSNumberFormatter` with the decimal, currency, percent and plain styles.
+* `NSInvocation` and `NSMethodSignature` handle all scalar argument types.
+* `-[NSArray arrayByAddingObject:]`, `-[NSArray arrayByAddingObjectsFromArray:]`; `-[NSArray sortedArrayUsingSelector:]` also on mutable arrays.
+* `-[NSData isEqual:]`, `-[NSData hash]`.
+* `-[NSDate isEqualToDate:]`, `+[NSTimeZone timeZoneWithAbbreviation:]`.
+* `-[NSNumber objCType]`, `-[NSString longLongValue]`.
+* `-[NSURL path]` for full URLs, `-[NSURL relativePath]`, `-[NSURL standardizedURL]`.
+* `-[NSFileManager setAttributes:ofItemAtPath:error:]`; creating a directory at a nil path returns failure.
+* Error domain, cookie and authentication constants (`NSURLErrorDomain`, `NSPOSIXErrorDomain`, `NSUnderlyingErrorKey` and others).
 * Strings are deallocated when the current autorelease pool drains instead of immediately. The game passes a sprite frame name to `-[CCSpriteFrameCache removeSpriteFrameByName:]` after removing it from the `CCArray` that held the last reference to it.
 
 Core Foundation and CFNetwork:
@@ -77,6 +97,8 @@ Core Foundation and CFNetwork:
 * `CFHostCreateWithName`, `CFStreamCreatePairWithSocketToCFHost`, `CFStreamCreatePairWithSocketToHost` and the read and write stream functions used with them. The streams open and then stay in the opening state.
 * `CFRunLoopRun`, `CFRunLoopStop`, `CFRunLoopSourceCreate`, `CFRunLoopAddSource`, `CFRunLoopRemoveSource`.
 * `CFDictionaryGetValueIfPresent`.
+* `CFArrayCreate`, `CFArrayRemoveAllValues`, `kCFTypeArrayCallBacks`, and `CFArrayCreateMutable` with callbacks.
+* CFNetwork stream property, proxy and error domain constants.
 * `CFURLCreateStringByAddingPercentEscapes`.
 * `CFStringConvertEncodingToIANACharSetName`.
 * `CFMakeCollectable`.
@@ -86,6 +108,16 @@ Audio:
 
 * AIFF files with 8-bit and 16-bit big-endian PCM are decoded.
 * `kExtAudioFileProperty_FileLengthFrames` for `ExtAudioFileGetProperty`.
+
+Security and StoreKit:
+
+* The Security framework: `SecItemAdd`, `SecItemCopyMatching`, `SecItemUpdate`, `SecItemDelete`, `SecRandomCopyBytes` and the `kSec…` constants they use.
+* `CCCrypt` for AES in CBC and ECB mode with optional PKCS#7 padding; `CC_SHA1_Init`, `CC_SHA1_Update`, `CC_SHA1_Final`.
+* `SKProductsRequest` can be created and started. It reports failure to its delegate.
+
+Objective-C runtime:
+
+* `class_getName`, `class_createInstance`, `objc_lookUpClass`, `sel_getName`, `objc_exception_throw`, `objc_enumerationMutation`.
 
 libc and the dynamic linker:
 
@@ -99,3 +131,4 @@ libc and the dynamic linker:
 Third-party SDKs:
 
 * OpenFeint service classes (`OF…Service`), ShareKit (`SHK…`) and PlayHaven (`PH…`, `PlayHaven`) are replaced by fake classes, like the SDKs touchHLE already handles this way.
+* When an app initialises the faked `OpenFeint` class, the `OFXStore` add-on is initialised with the same settings if the app contains it.
