@@ -236,6 +236,17 @@ fn create_default_callback_functions(mem: &mut Mem, dyld: &mut Dyld) -> DefaultC
     }
 }
 
+pub(super) fn create_type_value_callbacks(env: &mut Environment) -> CFDictionaryValueCallBacks {
+    let common = create_default_callback_functions(&mut env.mem, &mut env.dyld);
+    CFDictionaryValueCallBacks {
+        version: 0,
+        retain: common.retain,
+        release: common.release,
+        copy_desc: common.copy_desc,
+        equal: common.equal,
+    }
+}
+
 pub const CONSTANTS: ConstantExports = &[
     (
         "_kCFTypeDictionaryKeyCallBacks",

@@ -54,6 +54,14 @@ const MPMoviePlayerPlaybackDidFinishReasonUserInfoKey: &str =
 /// `NSNotificationName` values and other constants.
 pub const CONSTANTS: ConstantExports = &[
     (
+        "_MPMoviePlayerLoadStateDidChangeNotification",
+        HostConstant::NSString("MPMoviePlayerLoadStateDidChangeNotification"),
+    ),
+    (
+        "_MPMoviePlayerPlaybackStateDidChangeNotification",
+        HostConstant::NSString("MPMoviePlayerPlaybackStateDidChangeNotification"),
+    ),
+    (
         "_MPMoviePlayerPlaybackDidFinishNotification",
         HostConstant::NSString(MPMoviePlayerPlaybackDidFinishNotification),
     ),

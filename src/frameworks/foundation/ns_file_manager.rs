@@ -34,6 +34,10 @@ pub const NSFileTypeRegular: &str = "NSFileTypeRegular";
 
 pub const CONSTANTS: ConstantExports = &[
     (
+        "_NSFileSystemSize",
+        HostConstant::NSString("NSFileSystemSize"),
+    ),
+    (
         "_NSFileModificationDate",
         HostConstant::NSString(NSFileModificationDate),
     ),

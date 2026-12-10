@@ -21,6 +21,7 @@ const NSLocaleLanguageCode: &str = "NSLocaleLanguageCode";
 const NSLocaleIdentifier: &str = "NSLocaleIdentifier";
 
 pub const CONSTANTS: ConstantExports = &[
+    ("_NSGregorianCalendar", HostConstant::NSString("gregorian")),
     (
         "_NSLocaleCountryCode",
         HostConstant::NSString(NSLocaleCountryCode),

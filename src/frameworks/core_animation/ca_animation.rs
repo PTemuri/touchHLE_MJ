@@ -29,6 +29,16 @@ pub const kCAFillModeForwards: &str = "forwards";
 pub const kCAFillModeRemoved: &str = "removed";
 
 pub const CONSTANTS: ConstantExports = &[
+    (
+        "_kCATransitionFromBottom",
+        HostConstant::NSString("fromBottom"),
+    ),
+    ("_kCATransitionFromLeft", HostConstant::NSString("fromLeft")),
+    (
+        "_kCATransitionFromRight",
+        HostConstant::NSString("fromRight"),
+    ),
+    ("_kCATransitionFromTop", HostConstant::NSString("fromTop")),
     // `CATransitionType` values.
     (
         "_kCATransitionFade",

@@ -7,10 +7,10 @@
 
 use super::ui_device::*;
 use crate::dyld::{export_c_func, ConstantExports, FunctionExports, HostConstant};
-use crate::frameworks::core_graphics::{CGPoint, CGRect, CGSize};
+use crate::frameworks::core_graphics::{CGFloat, CGPoint, CGRect, CGSize};
 use crate::frameworks::foundation::ns_string::{from_rust_string, get_static_str};
 use crate::frameworks::foundation::{ns_array, ns_string, NSInteger, NSUInteger};
-use crate::mem::MutPtr;
+use crate::mem::{MutPtr, SafeRead};
 use crate::objc::{
     autorelease, id, msg, msg_class, nil, objc_classes, release, retain, todo_objc_setter,
     ClassExports, HostObject, NSZonePtr,
@@ -518,7 +518,47 @@ const UIApplicationDidReceiveMemoryWarningNotification: &str =
 
 /// `UIApplicationLaunchOptionsKey` and `NSNotificationName` values.
 /// (Both types are strings)
+type UIBackgroundTaskIdentifier = NSUInteger;
+const UIBackgroundTaskInvalid: UIBackgroundTaskIdentifier = 0;
+
+#[repr(C, packed)]
+struct UIEdgeInsets {
+    top: CGFloat,
+    left: CGFloat,
+    bottom: CGFloat,
+    right: CGFloat,
+}
+unsafe impl SafeRead for UIEdgeInsets {}
+const UIEdgeInsetsZero: UIEdgeInsets = UIEdgeInsets {
+    top: 0.0,
+    left: 0.0,
+    bottom: 0.0,
+    right: 0.0,
+};
+
 pub const CONSTANTS: ConstantExports = &[
+    (
+        "_UIImagePickerControllerOriginalImage",
+        HostConstant::NSString("UIImagePickerControllerOriginalImage"),
+    ),
+    (
+        "_UIBackgroundTaskInvalid",
+        HostConstant::Custom(|env| {
+            env.mem
+                .alloc_and_write(UIBackgroundTaskInvalid)
+                .cast_void()
+                .cast_const()
+        }),
+    ),
+    (
+        "_UIEdgeInsetsZero",
+        HostConstant::Custom(|env| {
+            env.mem
+                .alloc_and_write(UIEdgeInsetsZero)
+                .cast_void()
+                .cast_const()
+        }),
+    ),
     (
         "_UIApplicationDidFinishLaunchingNotification",
         HostConstant::NSString(UIApplicationDidFinishLaunchingNotification),

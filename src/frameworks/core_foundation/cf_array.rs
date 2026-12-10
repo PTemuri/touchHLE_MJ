@@ -10,9 +10,10 @@
 
 use super::cf_allocator::{kCFAllocatorDefault, CFAllocatorRef};
 use super::CFIndex;
-use crate::dyld::{export_c_func, FunctionExports};
+use crate::dyld::{export_c_func, ConstantExports, FunctionExports, HostConstant};
+use crate::frameworks::foundation::ns_dictionary::CFDictionaryValueCallBacks;
 use crate::frameworks::foundation::NSUInteger;
-use crate::mem::ConstVoidPtr;
+use crate::mem::{ConstPtr, ConstVoidPtr, GuestUSize};
 use crate::objc::{id, msg, msg_class};
 use crate::Environment;
 
@@ -20,17 +21,46 @@ use crate::Environment;
 pub type CFArrayRef = super::CFTypeRef;
 pub type CFMutableArrayRef = super::CFTypeRef;
 
+type CFArrayCallBacks = CFDictionaryValueCallBacks;
+
+fn new_array_for_callbacks(env: &mut Environment, callbacks: ConstPtr<CFArrayCallBacks>) -> id {
+    let retains = !callbacks.is_null() && env.mem.read(callbacks).retain.addr_with_thumb_bit() != 0;
+    if retains {
+        msg_class![env; NSMutableArray new]
+    } else {
+        msg_class![env; _touchHLE_NSMutableArray_non_retaining new]
+    }
+}
+
 fn CFArrayCreateMutable(
     env: &mut Environment,
     allocator: CFAllocatorRef,
     capacity: CFIndex,
-    callbacks: ConstVoidPtr, // TODO, should be `const CFArrayCallBacks*`
+    callbacks: ConstPtr<CFArrayCallBacks>,
 ) -> CFMutableArrayRef {
     assert!(allocator == kCFAllocatorDefault || env.mem.read(allocator).is_system_default()); // unimplemented
     assert!(capacity == 0); // TODO: fixed capacity support
-    assert!(callbacks.is_null()); // TODO: support retaining etc
+    new_array_for_callbacks(env, callbacks)
+}
 
-    msg_class![env; _touchHLE_NSMutableArray_non_retaining new]
+fn CFArrayCreate(
+    env: &mut Environment,
+    allocator: CFAllocatorRef,
+    values: ConstPtr<ConstVoidPtr>,
+    num_values: CFIndex,
+    callbacks: ConstPtr<CFArrayCallBacks>,
+) -> CFArrayRef {
+    assert!(allocator == kCFAllocatorDefault || env.mem.read(allocator).is_system_default()); // unimplemented
+    let array = new_array_for_callbacks(env, callbacks);
+    for i in 0..GuestUSize::try_from(num_values).unwrap() {
+        let value: id = env.mem.read(values + i).cast().cast_mut();
+        () = msg![env; array addObject:value];
+    }
+    array
+}
+
+fn CFArrayRemoveAllValues(env: &mut Environment, array: CFMutableArrayRef) {
+    msg![env; array removeAllObjects]
 }
 
 fn CFArrayGetCount(env: &mut Environment, array: CFArrayRef) -> CFIndex {
@@ -54,8 +84,18 @@ fn CFArrayRemoveValueAtIndex(env: &mut Environment, array: CFMutableArrayRef, id
     msg![env; array removeObjectAtIndex:idx]
 }
 
+pub const CONSTANTS: ConstantExports = &[(
+    "_kCFTypeArrayCallBacks",
+    HostConstant::Custom(|env| {
+        let callbacks = super::cf_dictionary::create_type_value_callbacks(env);
+        env.mem.alloc_and_write(callbacks).cast_void().cast_const()
+    }),
+)];
+
 pub const FUNCTIONS: FunctionExports = &[
     export_c_func!(CFArrayCreateMutable(_, _, _)),
+    export_c_func!(CFArrayCreate(_, _, _, _)),
+    export_c_func!(CFArrayRemoveAllValues(_)),
     export_c_func!(CFArrayGetCount(_)),
     export_c_func!(CFArrayGetValueAtIndex(_, _)),
     export_c_func!(CFArrayAppendValue(_, _)),

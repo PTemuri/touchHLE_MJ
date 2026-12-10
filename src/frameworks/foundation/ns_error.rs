@@ -125,6 +125,43 @@ pub const CLASSES: ClassExports = objc_classes! {
 
 pub const CONSTANTS: ConstantExports = &[
     (
+        "_NSURLErrorDomain",
+        HostConstant::NSString("NSURLErrorDomain"),
+    ),
+    (
+        "_NSPOSIXErrorDomain",
+        HostConstant::NSString("NSPOSIXErrorDomain"),
+    ),
+    (
+        "_NSMachErrorDomain",
+        HostConstant::NSString("NSMachErrorDomain"),
+    ),
+    (
+        "_NSUnderlyingErrorKey",
+        HostConstant::NSString("NSUnderlyingError"),
+    ),
+    (
+        "_NSURLErrorFailingURLStringErrorKey",
+        HostConstant::NSString("NSErrorFailingURLStringKey"),
+    ),
+    ("_NSHTTPCookieDomain", HostConstant::NSString("Domain")),
+    ("_NSHTTPCookieExpires", HostConstant::NSString("Expires")),
+    ("_NSHTTPCookieName", HostConstant::NSString("Name")),
+    ("_NSHTTPCookiePath", HostConstant::NSString("Path")),
+    ("_NSHTTPCookieValue", HostConstant::NSString("Value")),
+    (
+        "_NSURLAuthenticationMethodDefault",
+        HostConstant::NSString("NSURLAuthenticationMethodDefault"),
+    ),
+    (
+        "_NSURLAuthenticationMethodServerTrust",
+        HostConstant::NSString("NSURLAuthenticationMethodServerTrust"),
+    ),
+    (
+        "_NSURLProtectionSpaceHTTPProxy",
+        HostConstant::NSString("NSURLProtectionSpaceHTTPProxy"),
+    ),
+    (
         "_NSLocalizedDescriptionKey",
         HostConstant::NSString(NSLocalizedDescriptionKey),
     ),

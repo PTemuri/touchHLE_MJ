@@ -256,7 +256,43 @@ pub const UIKeyboardWillHideNotification: &str = "UIKeyboardWillHideNotification
 pub const UIKeyboardDidHideNotification: &str = "UIKeyboardDidHideNotification";
 pub const UIKeyboardBoundsUserInfoKey: &str = "UIKeyboardBoundsUserInfoKey";
 
+type UIWindowLevel = crate::frameworks::core_graphics::CGFloat;
+const UIWindowLevelNormal: UIWindowLevel = 0.0;
+const UIWindowLevelStatusBar: UIWindowLevel = 1000.0;
+const UIWindowLevelAlert: UIWindowLevel = 2000.0;
+
 pub const CONSTANTS: ConstantExports = &[
+    (
+        "_UIKeyboardFrameEndUserInfoKey",
+        HostConstant::NSString("UIKeyboardFrameEndUserInfoKey"),
+    ),
+    (
+        "_UIWindowLevelNormal",
+        HostConstant::Custom(|env| {
+            env.mem
+                .alloc_and_write(UIWindowLevelNormal)
+                .cast_void()
+                .cast_const()
+        }),
+    ),
+    (
+        "_UIWindowLevelStatusBar",
+        HostConstant::Custom(|env| {
+            env.mem
+                .alloc_and_write(UIWindowLevelStatusBar)
+                .cast_void()
+                .cast_const()
+        }),
+    ),
+    (
+        "_UIWindowLevelAlert",
+        HostConstant::Custom(|env| {
+            env.mem
+                .alloc_and_write(UIWindowLevelAlert)
+                .cast_void()
+                .cast_const()
+        }),
+    ),
     (
         "_UIWindowDidBecomeKeyNotification",
         HostConstant::NSString(UIWindowDidBecomeKeyNotification),
