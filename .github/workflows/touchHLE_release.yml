@@ -196,7 +196,14 @@ jobs:
         fi
     # Don't attempt to run tests (can't run on Android).
     - name: Build for Android
-      run: cd android && ../gradle/gradle-9.9.3/bin/gradle assembleRelease && mv app/build/outputs/apk/release/app-release.apk ../touchHLE.apk
+      run: |
+        cd android
+        for attempt in 1 2 3; do
+          ../gradle/gradle-9.9.3/bin/gradle assembleRelease && break
+          if [ "$attempt" = 3 ]; then exit 1; fi
+          sleep 90
+        done
+        mv app/build/outputs/apk/release/app-release.apk ../touchHLE.apk
       env:
         # The version should match the ndkVersion defined in `android\app\build.gradle`
         ANDROID_NDK_ROOT: '/usr/local/lib/android/sdk/ndk/30.0.16248370'
@@ -208,8 +215,8 @@ jobs:
       with:
         name: touchHLE_Android_AArch64
         path: touchHLE.apk
-    # One pre-release that always holds the build of the newest stage tag.
-    - if: ${{ github.event_name == 'push' }}
+    # One pre-release per stage tag, attached to the tag that started the build.
+    - if: ${{ startsWith(github.ref, 'refs/tags/stage-') }}
       name: Publish pre-release
       env:
         GH_TOKEN: ${{ github.token }}
@@ -229,8 +236,8 @@ jobs:
 
         ${signing}
         NOTES
-        gh release delete latest-build --repo "$GITHUB_REPOSITORY" --cleanup-tag --yes || true
-        gh release create latest-build "$apk" --repo "$GITHUB_REPOSITORY" --target "$GITHUB_SHA" --prerelease --title "Latest build ($GITHUB_REF_NAME, $version)" --notes-file release-notes.md
+        gh release delete "$GITHUB_REF_NAME" --repo "$GITHUB_REPOSITORY" --yes || true
+        gh release create "$GITHUB_REF_NAME" "$apk" --repo "$GITHUB_REPOSITORY" --verify-tag --prerelease --title "touchHLE_MJ $GITHUB_REF_NAME ($version)" --notes-file release-notes.md
 
   build-win:
 

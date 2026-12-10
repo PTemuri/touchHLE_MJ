@@ -31,7 +31,7 @@ Current state of each tested Mega Jump version. This table is kept up to date as
 
 [dev-docs/replays.md](dev-docs/replays.md) explains input recordings, unattended replays and the option for finding use-after-free bugs.
 
-The Android build of the most recently finished roadmap stage is attached to the [Latest build](https://github.com/PTemuri/touchHLE_MJ/releases/tag/latest-build) pre-release. It contains no game files.
+The Android build of the most recently finished roadmap stage is attached to the newest pre-release on the [releases page](https://github.com/PTemuri/touchHLE_MJ/releases). It contains no game files.
 
 The game runs as if the device were offline. Leaderboards, sharing, the in-app store's purchases and promotional screens do nothing.
 
