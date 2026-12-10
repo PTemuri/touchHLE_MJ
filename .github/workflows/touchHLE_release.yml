@@ -1,11 +1,11 @@
-name: Build touchHLE
+name: Build touchHLE_MJ
 
 on:
   push:
-    branches: [ "trunk" ]
+    branches: [ "megajump-fixes" ]
   pull_request:
-    branches: [ "trunk" ]
-  create: # for tags
+    branches: [ "megajump-fixes" ]
+  workflow_dispatch:
 
 env:
   CARGO_TERM_COLOR: always
@@ -23,7 +23,7 @@ jobs:
         shell: bash # windows :)
         run: |
           mkdir -p "$GITHUB_WORKSPACE"
-          git clone https://github.com/touchHLE/touchHLE "$GITHUB_WORKSPACE"
+          git clone "$GITHUB_SERVER_URL/$GITHUB_REPOSITORY" "$GITHUB_WORKSPACE"
           cd "$GITHUB_WORKSPACE"
           git fetch origin "$GITHUB_REF"
           git checkout "$GITHUB_SHA" # avoid race condition if branch/tag changes
@@ -96,6 +96,9 @@ jobs:
 
     runs-on: ubuntu-latest
 
+    permissions:
+      contents: write
+
     steps:
     # actions/checkout really doesn't work well with git-describe for some
     # reason (most likely it strips the annotation off the tag somehow).
@@ -103,7 +106,7 @@ jobs:
       shell: bash # windows :)
       run: |
         mkdir -p "$GITHUB_WORKSPACE"
-        git clone https://github.com/touchHLE/touchHLE "$GITHUB_WORKSPACE"
+        git clone "$GITHUB_SERVER_URL/$GITHUB_REPOSITORY" "$GITHUB_WORKSPACE"
         cd "$GITHUB_WORKSPACE"
         git fetch origin "$GITHUB_REF"
         git checkout "$GITHUB_SHA" # avoid race condition if branch/tag changes
@@ -189,6 +192,24 @@ jobs:
       with:
         name: touchHLE_Android_AArch64
         path: touchHLE.apk
+    # One pre-release that always holds the build of the newest push.
+    - if: ${{ github.event_name == 'push' }}
+      name: Publish pre-release
+      env:
+        GH_TOKEN: ${{ github.token }}
+      run: |
+        version="$(cargo run --quiet --package touchHLE_version)"
+        apk="touchHLE_MJ_${version}_Android_AArch64.apk"
+        cp touchHLE.apk "$apk"
+        cat > release-notes.md <<NOTES
+        Automatic build of \`megajump-fixes\` at ${GITHUB_SHA}.
+
+        Android, 64-bit ARM. No game files are included.
+
+        Each automatic build is signed with a different temporary key. Android will not install it over an earlier build: uninstall the earlier build first. Uninstalling removes the app's folder, with the games and saves in it, so copy those out before.
+        NOTES
+        gh release delete latest-build --repo "$GITHUB_REPOSITORY" --cleanup-tag --yes || true
+        gh release create latest-build "$apk" --repo "$GITHUB_REPOSITORY" --target "$GITHUB_SHA" --prerelease --title "Latest build ($version)" --notes-file release-notes.md
 
   build-win:
 
@@ -201,7 +222,7 @@ jobs:
       shell: bash # windows :)
       run: |
         mkdir -p "$GITHUB_WORKSPACE"
-        git clone https://github.com/touchHLE/touchHLE "$GITHUB_WORKSPACE"
+        git clone "$GITHUB_SERVER_URL/$GITHUB_REPOSITORY" "$GITHUB_WORKSPACE"
         cd "$GITHUB_WORKSPACE"
         git fetch origin "$GITHUB_REF"
         git checkout "$GITHUB_SHA" # avoid race condition if branch/tag changes
