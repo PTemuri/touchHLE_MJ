@@ -8,7 +8,7 @@ touchHLE can record the touch and accelerometer input an app receives and play i
 * `--replay-input=FILE` plays a recording back. Real touches are ignored during a replay.
 * `--exit-after-replay` quits the app when the replay has ended.
 
-A relative `FILE` is resolved against touchHLE's own directory, the one that contains `touchHLE_apps`. On Android the options go in `touchHLE_options.txt` on the app's line.
+A relative `FILE` is resolved against touchHLE's own directory, the one that contains `touchHLE_apps`. On Android, type them into "Other touchHLE options" in the build's Options in the library, or put them in `touchHLE_options.txt` on the app's line.
 
 When a replay ends, touchHLE logs one line:
 
@@ -34,7 +34,7 @@ Random numbers and the clock are not recorded. A replay repeats what the player 
 
 ## Replaying on an Android device
 
-`dev-scripts/replay-on-android.sh <app.ipa> <recording.txt>` installs nothing; it uses the touchHLE build already on the connected device. It clears the app's save data, replays the recording, and prints `PASS` with the summary line, or `FAIL` with the first panic or a timeout. Other apps in `touchHLE_apps` are moved aside for the duration and moved back afterwards.
+`dev-scripts/replay-on-android.sh <app.ipa> <recording.txt>` installs nothing; it uses the touchHLE build already on the connected device. It clears the app's save data, replays the recording, and prints `PASS` with the summary line, or `FAIL` with the first panic or a timeout. The app is copied to `touchHLE_apps` on the device for the duration and started directly, without the library.
 
 `dev-scripts/replay-mega-jump.sh <directory>` does this for every recording in `tests/mega-jump-recordings`, taking the builds from `<directory>/<version>/*.ipa`. Game files are not part of this repository.
 

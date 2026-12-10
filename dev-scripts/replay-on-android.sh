@@ -10,14 +10,13 @@
 #                     (default: org.touchhle.android.unofficial)
 #   REPLAY_LOG        Where to save touchHLE's log (default: ./replay.log)
 #
-# While it runs, any other apps in touchHLE_apps on the device are moved to
-# touchHLE_apps_held, so that the app picker shows exactly one icon. They are
-# moved back at the end.
+# The app is copied to touchHLE_apps on the device as replay-app.ipa for the
+# duration and removed afterwards.
 
 set -eu
 
 if [ $# -lt 2 ]; then
-    sed -n '2,16p' "$0" | sed 's/^# \{0,1\}//'
+    sed -n '2,14p' "$0" | sed 's/^# \{0,1\}//'
     exit 64
 fi
 
@@ -47,37 +46,24 @@ if adb shell dumpsys trust | grep -q 'deviceLocked=1'; then
     exit 2
 fi
 
-restore() {
-    adb shell "rm -f '$DIR/touchHLE_apps/replay-app.ipa' '$DIR/replay-input.txt'
-        if [ -d '$DIR/touchHLE_apps_held' ]; then mv '$DIR'/touchHLE_apps_held/* '$DIR/touchHLE_apps/' 2>/dev/null; rmdir '$DIR/touchHLE_apps_held'; fi
-        if [ -f '$DIR/touchHLE_options.held' ]; then mv '$DIR/touchHLE_options.held' '$DIR/touchHLE_options.txt'; fi" >/dev/null 2>&1 || true
+cleanup() {
+    adb shell "rm -f '$DIR/touchHLE_apps/replay-app.ipa' '$DIR/replay-input.txt'" >/dev/null 2>&1 || true
 }
-trap restore EXIT
+trap cleanup EXIT
 
 adb shell am force-stop "$PACKAGE"
-adb shell "mkdir -p '$DIR/touchHLE_apps_held'
-    for f in '$DIR'/touchHLE_apps/*.ipa '$DIR'/touchHLE_apps/*.app; do [ -e \"\$f\" ] && mv \"\$f\" '$DIR/touchHLE_apps_held/'; done
-    rm -rf '$DIR/touchHLE_sandbox/$SANDBOX'
-    cp '$DIR/touchHLE_options.txt' '$DIR/touchHLE_options.held'
-    grep -v '^$BUNDLE_ID:' '$DIR/touchHLE_options.held' > '$DIR/touchHLE_options.txt'
-    echo '$BUNDLE_ID: --replay-input=replay-input.txt --exit-after-replay' >> '$DIR/touchHLE_options.txt'" >/dev/null
+adb shell "mkdir -p '$DIR/touchHLE_apps'; rm -rf '$DIR/touchHLE_sandbox/$SANDBOX'" >/dev/null
 adb push "$IPA" "$DIR/touchHLE_apps/replay-app.ipa" >/dev/null
 adb push "$RECORDING" "$DIR/replay-input.txt" >/dev/null
+adb shell "am start -n $PACKAGE/org.touchhle.android.MainActivity --es app replay-app.ipa --es options '--replay-input=replay-input.txt --exit-after-replay'" >/dev/null
+adb shell sleep 3
 
-# Start touchHLE and tap the first icon of the app picker. The picker draws a
-# 320-point-wide screen scaled to the device's width and centred vertically;
-# the first icon's centre is at (46, 60.5) points.
-adb shell monkey -p "$PACKAGE" -c android.intent.category.LAUNCHER 1 >/dev/null 2>&1
-adb shell sleep 4
-SIZE=$(adb shell wm size | sed -n 's/.*: *\([0-9]*\)x\([0-9]*\).*/\1 \2/p' | tail -1)
-WIDTH=${SIZE% *}
-HEIGHT=${SIZE#* }
-TAP_X=$((WIDTH * 46 / 320))
-TAP_Y=$(((HEIGHT - 480 * WIDTH / 320) / 2 + WIDTH * 605 / 3200))
-adb shell input tap "$TAP_X" "$TAP_Y"
+running() {
+    adb shell "ps -A" | grep -q "$PACKAGE:emulator"
+}
 
 WAITED=0
-while [ -n "$(adb shell pidof "$PACKAGE")" ] && [ "$WAITED" -lt "$LIMIT" ]; do
+while running && [ "$WAITED" -lt "$LIMIT" ]; do
     adb shell sleep 5
     WAITED=$((WAITED + 5))
 done

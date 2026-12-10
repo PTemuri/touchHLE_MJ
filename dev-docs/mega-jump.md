@@ -43,7 +43,7 @@ Remaining problems:
 * 16.0.2 takes its list of worlds, stages and characters from the catalog of OpenFeint's store add-on (`OFXStore`). That add-on is real code in the app and is started when the game initialises OpenFeint. It reads the catalog from `ofx_offline_config.zip` inside the app bundle, so no network is involved. Price lookups through StoreKit fail as they do on an offline device, and nothing can be bought.
 * Each version of an app has its own sandbox directory, named after the bundle identifier and the version (`com.getsetgames.megajump_16.0.2`), so builds installed side by side keep separate saves. If a directory named after the bundle identifier alone exists from an earlier touchHLE, its documents and library are copied into the new directory the first time a version runs.
 * Keychain items are kept in `Library/Keychains/touchHLE_keychain.plist` inside the app's sandbox. OpenFeint stores the keys of its encrypted save files there.
-* The app picker shows each app's version under its name and sorts builds of the same app by version.
+* The app picker shows each app's version under its name and sorts builds of the same app by version. On Android a library screen takes the picker's place; see [android-app.md](android-app.md).
 * Tilt control uses the device accelerometer.
 * `--scale-hack=N` raises the rendering resolution. `--device-family=iPad` has no effect, the game is iPhone-only.
 
@@ -97,6 +97,7 @@ Foundation:
 * `-[NSData isEqual:]`, `-[NSData hash]`.
 * `-[NSDate isEqualToDate:]`, `+[NSTimeZone timeZoneWithAbbreviation:]`.
 * `-[NSObject self]`, `-[NSDictionary keysSortedByValueUsingSelector:]`, `-[NSProcessInfo globallyUniqueString]`; dates can be archived with `NSKeyedArchiver`.
+* `NSKeyedUnarchiver` decodes the archive's null reference as `nil`. It used to return the string `$null`, which crashed 16.0.3 on its second launch when AdColony read back the state it saves on exit.
 * `-[NSNumber objCType]`, `-[NSString longLongValue]`.
 * `-[NSURL path]` for full URLs, `-[NSURL relativePath]`, `-[NSURL standardizedURL]`.
 * `-[NSFileManager setAttributes:ofItemAtPath:error:]`; creating a directory at a nil path returns failure.

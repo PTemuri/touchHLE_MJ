@@ -33,6 +33,8 @@ Current state of each tested Mega Jump version. This table is kept up to date as
 
 The Android build of the most recently finished roadmap stage is attached to the newest pre-release on the [releases page](https://github.com/PTemuri/touchHLE_MJ/releases). It contains no game files.
 
+On Android the app opens on a library: add `.ipa` files from any folder, set options per build, and put a shortcut to a build on the home screen. [dev-docs/android-app.md](dev-docs/android-app.md) describes it.
+
 The game runs as if the device were offline. Leaderboards, sharing, the in-app store's purchases and promotional screens do nothing.
 
 ## What is different from touchHLE
@@ -40,7 +42,10 @@ The game runs as if the device were offline. Leaderboards, sharing, the in-app s
 * The missing system functions, classes and constants that Mega Jump needs. They are listed in [dev-docs/mega-jump.md](dev-docs/mega-jump.md).
 * Dependencies, Android SDK levels and build tooling are updated to current versions. [dev-docs/building.md](dev-docs/building.md) describes how to build.
 
-There are no binary releases of this fork. Build it yourself, then use it exactly like touchHLE: put the decrypted `.ipa` file or `.app` bundle in the `touchHLE_apps` directory and pick it in the app picker.
+* The Android app has a library of games in place of the app picker, with per-build options and home screen shortcuts.
+* Input can be recorded and replayed, and a debugging option reports messages sent to freed objects.
+
+On a computer, build it yourself, then use it exactly like touchHLE: put the decrypted `.ipa` file or `.app` bundle in the `touchHLE_apps` directory and pick it in the app picker.
 
 ## Contributing
 

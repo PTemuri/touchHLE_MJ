@@ -45,6 +45,7 @@ Finished when the regression run for all playable builds is one command with a p
 * Add `.ipa` files from any folder through the system file picker, and by opening an `.ipa` from another app.
 * Per-app options in the interface instead of editing `touchHLE_options.txt`.
 * Remove, rename and reset-save actions.
+* An icon of the fork's own for the app, in place of the plain red placeholder that unofficial builds of touchHLE carry.
 * Home screen shortcuts: an "Add to home screen" action that pins a shortcut which starts one build directly, without showing the library. The shortcut carries the app's own name, and its icon is the app's own icon with the version number along the bottom, so several builds of one game can sit side by side.
 
 Finished when a new user can install the app, add a game, change its options and put it on the home screen without a file manager or a text editor.
