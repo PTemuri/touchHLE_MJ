@@ -256,6 +256,16 @@ Other options:
     --print-fps
         Logs the current framerate (FPS) to the console once per second.
 
+    --zombie-objects
+        Debugging aid for use-after-free bugs in an app or in touchHLE.
+
+        Deallocated Objective-C objects are kept as "zombies" instead of having
+        their memory reused straight away. Sending a message to one stops
+        touchHLE with an error naming the object's class and the message,
+        where it would otherwise misbehave silently or crash much later.
+        Only the most recently deallocated objects are kept, so this uses more
+        memory but does not grow without limit.
+
     --fps-limit=...
         Modify or disable the framerate (FPS) limit.
 

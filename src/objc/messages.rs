@@ -212,6 +212,15 @@ fn objc_msgSend_inner(
         return;
     }
 
+    if let Some(class_name) = env.objc.zombie_class_name(receiver) {
+        panic!(
+            "Message \"{}\" sent to deallocated object {:?} of class \"{}\"",
+            selector.as_str(&env.mem),
+            receiver,
+            class_name
+        );
+    }
+
     let orig_class = super2.unwrap_or_else(|| ObjC::read_isa(receiver, &env.mem));
     assert!(orig_class != nil);
     if !skip_initialize {

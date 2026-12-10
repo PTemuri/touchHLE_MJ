@@ -24,6 +24,7 @@ use super::{Class, ClassHostObject};
 use crate::mem::{guest_size_of, GuestUSize, Mem, MutPtr, Ptr, SafeRead};
 use crate::Environment;
 use std::any::Any;
+use std::collections::{HashMap, VecDeque};
 use std::num::NonZeroU32;
 
 /// Memory layout of a minimal Objective-C object. See [id].
@@ -148,6 +149,19 @@ impl<T: HostObject> AnyHostObject for T {
 /// Empty host object used by `[NSObject alloc]`.
 pub struct TrivialHostObject;
 impl HostObject for TrivialHostObject {}
+
+/// See [ObjC::enable_zombies].
+#[derive(Default)]
+pub(super) struct Zombies {
+    classes: HashMap<id, String>,
+    /// Oldest first.
+    order: VecDeque<id>,
+}
+impl Zombies {
+    /// The memory of older zombies is released, so that an app that
+    /// deallocates objects all the time does not run out of it.
+    const LIMIT: usize = 200_000;
+}
 
 impl super::ObjC {
     /// Read the all-important `isa`.
@@ -354,6 +368,13 @@ impl super::ObjC {
             refcount,
         } = self.objects.remove(&object).unwrap();
 
+        let class_name = if self.zombies.is_some() {
+            let isa = Self::read_isa(object, mem);
+            self.try_get_class_name(isa).unwrap_or("?").to_string()
+        } else {
+            String::new()
+        };
+
         if let Some(refcount) = refcount {
             // This is a serious bug if it ever happens in host code.
             // Well-behaved apps should also never do this, but Crash Bandicoot
@@ -367,7 +388,28 @@ impl super::ObjC {
 
         std::mem::drop(host_object);
 
-        mem.free(object.cast());
+        let Some(zombies) = &mut self.zombies else {
+            mem.free(object.cast());
+            return;
+        };
+        zombies.classes.insert(object, class_name);
+        zombies.order.push_back(object);
+        if zombies.order.len() > Zombies::LIMIT {
+            let oldest = zombies.order.pop_front().unwrap();
+            zombies.classes.remove(&oldest);
+            mem.free(oldest.cast());
+        }
+    }
+
+    /// Start keeping deallocated objects as zombies.
+    pub fn enable_zombies(&mut self) {
+        self.zombies = Some(Zombies::default());
+    }
+
+    /// If `object` is a zombie, the name of the class it had.
+    pub fn zombie_class_name(&self, object: id) -> Option<&str> {
+        let class_name = self.zombies.as_ref()?.classes.get(&object)?;
+        Some(class_name)
     }
 }
 

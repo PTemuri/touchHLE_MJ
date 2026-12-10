@@ -95,6 +95,10 @@ pub struct ObjC {
 
     class_names: HashMap<Class, crate::mem::ConstPtr<u8>>,
 
+    /// Deallocated objects that are being kept to catch messages sent to
+    /// them. Only present with the `--zombie-objects` option.
+    zombies: Option<objects::Zombies>,
+
     /// Mutexes for running the +initialize function.
     initializer_threads: HashMap<id, ThreadInitializer>,
 
@@ -112,6 +116,7 @@ impl ObjC {
             classes: HashMap::new(),
             sync_mutexes: HashMap::new(),
             class_names: HashMap::new(),
+            zombies: None,
             initializer_threads: HashMap::new(),
             message_type_info: None,
         }
