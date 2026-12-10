@@ -25,10 +25,12 @@ What "Playable" covers:
 * 2.0.7: main menu, stage select, a full round and the Game Over screen.
 * 12.0.0: first-launch feature screen, main menu, settings bar, store, stage select, several rounds in a row and the Game Over screen. High scores persist between launches.
 * 16.0.2: main menu, stage select with the worlds and stages from the bundled catalog, the how-to-play screen, seven rounds in a row, the Game Over screen with coins, high score and weekly rank, and the store pages. The catalog and the high score persist between launches.
-* 16.0.3: main menu, stage select, the how-to-play screen, a full round and the Game Over screen. It differs from 16.0.2 by an added video-advertising SDK and two purchase dialogs.
+* 16.0.3: main menu, settings bar, store pages, help, news, stage select with its world and stage arrows, the how-to-play screen, a full round and the Game Over screen. It differs from 16.0.2 by an added video-advertising SDK and two purchase dialogs.
 
 Remaining problems:
 
+* 16.0.x: "Use as remote" and "Use as display" search for another device forever, because there are no Game Kit sessions.
+* Sound and tilt control have not been checked by a person on the current build.
 * 16.0.2: after a crash that interrupted the end of a round, the next three launches crashed at the same point with a message sent to a freed object. It stopped once a round completed, and has not happened again in seventeen rounds, including on a fresh save.
 * 17.0.4, 20.0.0: built with ARC. They stop at the first call to `objc_release`.
 * 21.0.4: stops at the first call to `dispatch_once`.
@@ -62,6 +64,9 @@ UIKit:
 * `-[UIApplication statusBarFrame]`.
 * `+[UIView setAnimationBeginsFromCurrentState:]`.
 * `-[UILabel setAdjustsFontSizeToFitWidth:]` no longer asserts.
+* `-[UIApplication sendAction:to:from:forEvent:]`, `+[UIView setAnimationTransition:forView:cache:]`.
+* `UIWebView` answers the navigation methods (`canGoBack`, `goBack`, `stopLoading`, `loadHTMLString:baseURL:` and others) without loading anything.
+* `GKSession` can be allocated; creating a session returns nil.
 * `+[UIPasteboard pasteboardWithName:create:]` exists and reports that there is no such pasteboard.
 * `UIApplicationDidChangeStatusBarFrameNotification`, `MPMovieDurationAvailableNotification`.
 * `UIGraphicsBeginImageContext`, `UIGraphicsBeginImageContextWithOptions`, `UIGraphicsGetImageFromCurrentImageContext`, `UIGraphicsEndImageContext`.
@@ -125,9 +130,14 @@ Objective-C runtime:
 
 * `class_getName`, `class_createInstance`, `objc_lookUpClass`, `sel_getName`, `objc_exception_throw`, `objc_enumerationMutation`.
 
+ICU:
+
+* `uregex_open`, `uregex_clone`, `uregex_close`, `uregex_setText`, `uregex_reset`, `uregex_find`, `uregex_findNext`, `uregex_groupCount`, `uregex_start`, `uregex_end`, `uregex_appendReplacement`, `uregex_appendTail`, `u_strlen`, `u_errorName`. Matching is done by the Rust `regex` crate, so patterns with look-around, back-references or possessive quantifiers are rejected as syntax errors.
+
 libc and the dynamic linker:
 
 * `srand48`, `drand48`, `lrand48`, `mrand48`.
+* `OSSpinLockLock`, `OSSpinLockTry`, `OSSpinLockUnlock`.
 * `CCHmac` for SHA-1 and MD5.
 * `access()` accepts combined mode bits.
 * `TMPDIR` is set, which SQLite needs for its temporary files.
