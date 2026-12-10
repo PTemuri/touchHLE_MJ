@@ -15,6 +15,7 @@
 use crate::gles::present::present_frame;
 use crate::gles::{create_gles1_ctx_no_parent_stack, GLESContext, GLES};
 use crate::image::Image;
+use crate::input_recording::{Recorder, Replayer};
 use crate::matrix::Matrix;
 use crate::options::Options;
 use crate::Environment;
@@ -22,6 +23,7 @@ use sdl2::mouse::MouseButton;
 use sdl2::pixels::PixelFormatEnum;
 use sdl2::surface::Surface;
 use sdl2_sys::SDL_PowerState;
+use std::cell::{Cell, RefCell};
 use std::collections::{HashMap, VecDeque};
 use std::env;
 use std::f32::consts::{FRAC_PI_2, PI};
@@ -220,6 +222,12 @@ pub struct Window {
     /// Separate queue for extremely high-priority events (e.g. app about to
     /// terminate).
     high_priority_event: Option<Event>,
+    /// Number of frames presented so far.
+    frame_counter: Cell<u64>,
+    last_frame_presented: Cell<Option<Instant>>,
+    input_recorder: RefCell<Option<Recorder>>,
+    input_replayer: RefCell<Option<Replayer>>,
+    exit_after_replay: bool,
     enable_event_polling: bool,
     #[cfg(target_os = "macos")]
     max_height: u32,
@@ -363,6 +371,37 @@ impl Window {
         #[cfg(target_os = "macos")]
         let max_height = window.size().1;
 
+        let resolve = |path: &std::path::Path| crate::paths::user_data_base_path().join(path);
+        let input_recorder = options.record_input.as_deref().and_then(|path| {
+            let path = resolve(path);
+            match Recorder::create(&path) {
+                Ok(recorder) => {
+                    log!("Recording input to {}", path.display());
+                    Some(recorder)
+                }
+                Err(e) => {
+                    log!("Warning: could not create {}: {}", path.display(), e);
+                    None
+                }
+            }
+        });
+        let input_replayer = options.replay_input.as_deref().and_then(|path| {
+            let path = resolve(path);
+            let replayer = std::fs::read_to_string(&path)
+                .map_err(|e| e.to_string())
+                .and_then(|recording| Replayer::parse(&recording));
+            match replayer {
+                Ok(replayer) => {
+                    log!("Replaying input from {}", path.display());
+                    Some(replayer)
+                }
+                Err(e) => {
+                    log!("Warning: could not replay {}: {}", path.display(), e);
+                    None
+                }
+            }
+        });
+
         let mut window = Window {
             _sdl_ctx: sdl_ctx,
             video_ctx,
@@ -371,6 +410,11 @@ impl Window {
             event_queue: VecDeque::new(),
             last_polled: Instant::now() - Duration::from_secs(1),
             high_priority_event: None,
+            frame_counter: Cell::new(0),
+            last_frame_presented: Cell::new(None),
+            input_recorder: RefCell::new(input_recorder),
+            input_replayer: RefCell::new(input_replayer),
+            exit_after_replay: options.exit_after_replay,
             enable_event_polling: true,
             #[cfg(target_os = "macos")]
             max_height,
@@ -871,9 +915,56 @@ impl Window {
     /// Pop an event from the queue (in FIFO order, except for high priority
     /// events)
     pub fn pop_event(&mut self) -> Option<Event> {
-        self.high_priority_event
-            .take()
-            .or_else(|| self.event_queue.pop_front())
+        let frame = self.frame_counter.get();
+        let replayer = self.input_replayer.get_mut();
+        let Some(replayer) = replayer else {
+            let event = self
+                .high_priority_event
+                .take()
+                .or_else(|| self.event_queue.pop_front());
+            if let (Some(recorder), Some(event)) = (self.input_recorder.get_mut(), &event) {
+                recorder.event(frame, event);
+                if matches!(event, Event::Quit | Event::AppWillTerminate) {
+                    recorder.end(frame);
+                }
+            }
+            return event;
+        };
+
+        // Real touches are dropped while a recording is replayed.
+        loop {
+            let event = self
+                .high_priority_event
+                .take()
+                .or_else(|| self.event_queue.pop_front());
+            match event {
+                Some(Event::TouchesDown(_) | Event::TouchesMove(_) | Event::TouchesUp(_)) => {}
+                Some(event) => return Some(event),
+                None => break,
+            }
+        }
+        if let Some(event) = replayer.pop_event(frame) {
+            return Some(event);
+        }
+        if let Some(summary) = replayer.take_summary(frame) {
+            echo!("{}", summary);
+            if self.exit_after_replay {
+                return Some(Event::Quit);
+            }
+        }
+        None
+    }
+
+    fn frame_presented(&self) {
+        let now = Instant::now();
+        self.frame_counter.set(self.frame_counter.get() + 1);
+        if let (Some(replayer), Some(last)) = (
+            self.input_replayer.borrow_mut().as_mut(),
+            self.last_frame_presented.get(),
+        ) {
+            replayer.frame_presented(now.duration_since(last).as_secs_f32());
+        }
+        self.last_frame_presented.set(Some(now));
     }
 
     fn controller_added(&mut self, joystick_idx: u32) {
@@ -936,6 +1027,18 @@ impl Window {
     /// Get the real or simulated accelerometer output.
     /// See also [crate::frameworks::uikit::ui_accelerometer].
     pub fn get_acceleration(&self, options: &Options) -> (f32, f32, f32) {
+        let frame = self.frame_counter.get();
+        if let Some(replayer) = self.input_replayer.borrow_mut().as_mut() {
+            return replayer.acceleration(frame);
+        }
+        let acceleration = self.get_real_acceleration(options);
+        if let Some(recorder) = self.input_recorder.borrow_mut().as_mut() {
+            recorder.acceleration(frame, acceleration);
+        }
+        acceleration
+    }
+
+    fn get_real_acceleration(&self, options: &Options) -> (f32, f32, f32) {
         if self.controllers.is_empty() || !options.analog_stick_tilt_controls {
             if let Some(ref accelerometer) = self.accelerometer {
                 let data = accelerometer.get_data().unwrap();
@@ -1267,6 +1370,7 @@ impl Window {
     /// presented.
     pub fn swap_window(&self) {
         self.window.gl_swap_window();
+        self.frame_presented();
     }
 
     /// Consider the emulated device to be rotated to a particular orientation.

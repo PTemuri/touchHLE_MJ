@@ -55,6 +55,9 @@ pub struct Options {
     pub headless: bool,
     pub print_fps: bool,
     pub zombie_objects: bool,
+    pub record_input: Option<PathBuf>,
+    pub replay_input: Option<PathBuf>,
+    pub exit_after_replay: bool,
     pub fps_limit: Option<f64>,
     pub force_composition: bool,
     pub network_access: bool,
@@ -89,6 +92,9 @@ impl Default for Options {
             headless: false,
             print_fps: false,
             zombie_objects: false,
+            record_input: None,
+            replay_input: None,
+            exit_after_replay: false,
             fps_limit: Some(60.0), // Original iPhone is 60Hz and uses v-sync,
             force_composition: false,
             network_access: false,
@@ -233,6 +239,12 @@ impl Options {
             self.print_fps = true;
         } else if arg == "--zombie-objects" {
             self.zombie_objects = true;
+        } else if let Some(path) = arg.strip_prefix("--record-input=") {
+            self.record_input = Some(PathBuf::from(path));
+        } else if let Some(path) = arg.strip_prefix("--replay-input=") {
+            self.replay_input = Some(PathBuf::from(path));
+        } else if arg == "--exit-after-replay" {
+            self.exit_after_replay = true;
         } else if let Some(value) = arg.strip_prefix("--fps-limit=") {
             if value == "off" {
                 self.fps_limit = None;

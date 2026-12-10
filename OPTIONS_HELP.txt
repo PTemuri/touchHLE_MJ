@@ -256,6 +256,21 @@ Other options:
     --print-fps
         Logs the current framerate (FPS) to the console once per second.
 
+    --record-input=...
+        Record touch and accelerometer input to the given file while the app
+        runs. A relative path is resolved against touchHLE's own directory
+        (where touchHLE_apps is).
+
+    --replay-input=...
+        Play back a file made with --record-input in place of real touch and
+        accelerometer input. Input is replayed by frame number, so the replay
+        keeps pace with the app. Random numbers and the clock are not
+        reproduced, so the app can respond differently from the recording.
+        When the replay ends, a summary with frame times is logged.
+
+    --exit-after-replay
+        Quit the app when the replay given with --replay-input has ended.
+
     --zombie-objects
         Debugging aid for use-after-free bugs in an app or in touchHLE.
 
