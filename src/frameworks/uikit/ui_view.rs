@@ -166,6 +166,17 @@ pub const CLASSES: ClassExports = objc_classes! {
     () = msg_class![env; CATransaction setAnimationDuration:duration];
 }
 
++ (())setAnimationTransition:(NSInteger)transition
+                     forView:(id)view
+                       cache:(bool)cache {
+    log_dbg!(
+        "TODO: [UIView setAnimationTransition:{} forView:{:?} cache:{}]",
+        transition,
+        view,
+        cache
+    );
+}
+
 + (())setAnimationBeginsFromCurrentState:(bool)from_current_state {
     log_dbg!("[UIView setAnimationBeginsFromCurrentState:{:?}]", from_current_state);
 }

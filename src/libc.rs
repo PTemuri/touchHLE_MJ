@@ -22,6 +22,7 @@ pub mod dns_sd;
 pub mod errno;
 pub mod fnmatch;
 pub mod glob;
+pub mod icu;
 pub mod ifaddrs;
 pub mod keymgr;
 pub mod libkern;
@@ -63,6 +64,7 @@ pub const DYLIB: crate::dyld::HostDylib = crate::dyld::HostDylib {
         errno::FUNCTIONS,
         fnmatch::FUNCTIONS,
         glob::FUNCTIONS,
+        icu::FUNCTIONS,
         ifaddrs::FUNCTIONS,
         keymgr::FUNCTIONS,
         libkern::os_atomic::FUNCTIONS,
@@ -119,6 +121,7 @@ pub const DYLIB: crate::dyld::HostDylib = crate::dyld::HostDylib {
 pub struct State {
     crypto: crypto::State,
     dirent: dirent::State,
+    icu: icu::State,
     keymgr: keymgr::State,
     math: math::State,
     posix_io: posix_io::State,

@@ -6,7 +6,9 @@
 //! `sched.h`.
 
 use crate::dyld::{export_c_func, FunctionExports};
+use crate::mem::MutPtr;
 use crate::Environment;
+use std::time::Duration;
 
 fn sched_yield(env: &mut Environment) -> i32 {
     log_dbg!(
@@ -16,4 +18,29 @@ fn sched_yield(env: &mut Environment) -> i32 {
     0 // success
 }
 
-pub const FUNCTIONS: FunctionExports = &[export_c_func!(sched_yield())];
+type OSSpinLock = i32;
+
+fn OSSpinLockTry(env: &mut Environment, lock: MutPtr<OSSpinLock>) -> bool {
+    if env.mem.read(lock) != 0 {
+        return false;
+    }
+    env.mem.write(lock, 1);
+    true
+}
+
+fn OSSpinLockLock(env: &mut Environment, lock: MutPtr<OSSpinLock>) {
+    while !OSSpinLockTry(env, lock) {
+        env.sleep(Duration::from_micros(100));
+    }
+}
+
+fn OSSpinLockUnlock(env: &mut Environment, lock: MutPtr<OSSpinLock>) {
+    env.mem.write(lock, 0);
+}
+
+pub const FUNCTIONS: FunctionExports = &[
+    export_c_func!(sched_yield()),
+    export_c_func!(OSSpinLockTry(_)),
+    export_c_func!(OSSpinLockLock(_)),
+    export_c_func!(OSSpinLockUnlock(_)),
+];

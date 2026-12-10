@@ -58,6 +58,7 @@ symphonia = { version = "0.6.1", default-features = false, features = [
     "aac", "adpcm", "alac", "mp3", "pcm"
 ] }
 quick-xml = "0.42.0"
+regex = "1.13.2"
 aes = "0.9.4"
 digest = "0.11.3"
 md-5 = "0.11.0"

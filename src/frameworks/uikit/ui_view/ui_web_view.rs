@@ -36,6 +36,31 @@ pub const CLASSES: ClassExports = objc_classes! {
     };
     log!("TODO: [(UIWebView*) {:?} loadRequest:{:?} ({})]", this, request, url_string);
 }
+- (())loadHTMLString:(id)string // NSString*
+             baseURL:(id)base_url { // NSURL*
+    log!("TODO: [(UIWebView*) {:?} loadHTMLString:{:?} baseURL:{:?}]", this, string, base_url);
+}
+- (())stopLoading {
+    // Nothing is ever loading.
+}
+- (())reload {
+    log!("TODO: [(UIWebView*) {:?} reload]", this);
+}
+- (bool)isLoading {
+    false
+}
+- (bool)canGoBack {
+    false
+}
+- (bool)canGoForward {
+    false
+}
+- (())goBack {
+    // There is no history.
+}
+- (())goForward {
+    // There is no history.
+}
 
 @end
 

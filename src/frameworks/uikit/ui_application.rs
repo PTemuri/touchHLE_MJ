@@ -12,8 +12,8 @@ use crate::frameworks::foundation::ns_string::{from_rust_string, get_static_str}
 use crate::frameworks::foundation::{ns_array, ns_string, NSInteger, NSUInteger};
 use crate::mem::{MutPtr, SafeRead};
 use crate::objc::{
-    autorelease, id, msg, msg_class, nil, objc_classes, release, retain, todo_objc_setter,
-    ClassExports, HostObject, NSZonePtr,
+    autorelease, id, msg, msg_class, msg_send, nil, objc_classes, release, retain,
+    todo_objc_setter, ClassExports, HostObject, NSZonePtr, SEL,
 };
 use crate::window::DeviceOrientation;
 use crate::Environment;
@@ -170,6 +170,27 @@ pub const CLASSES: ClassExports = objc_classes! {
 
 - (())setNetworkActivityIndicatorVisible:(bool)visible {
     todo_objc_setter!(this, visible);
+}
+
+- (bool)sendAction:(SEL)action
+                to:(id)target
+              from:(id)sender
+          forEvent:(id)event { // UIEvent*
+    if target == nil {
+        log!(
+            "TODO: [UIApplication sendAction:{:?} to:nil from:{:?} forEvent:{:?}] -> false",
+            action.as_str(&env.mem),
+            sender,
+            event
+        );
+        return false;
+    }
+    match action.as_str(&env.mem).matches(':').count() {
+        0 => () = msg_send(env, (target, action)),
+        1 => () = msg_send(env, (target, action, sender)),
+        _ => () = msg_send(env, (target, action, sender, event)),
+    }
+    true
 }
 
 - (bool)openURL:(id)url { // NSURL
