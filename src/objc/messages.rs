@@ -168,6 +168,27 @@ fn maybe_initialize_class(env: &mut Environment, receiver: id) {
 /// Similarly, the return value of `objc_msgSend` is whatever value is returned
 /// by the method implementation. We are relying on CallFromGuest not
 /// overwriting it.
+const OPENFEINT_INITIALIZATION_SELECTOR: &str =
+    "initializeWithProductKey:andSecret:andDisplayName:andSettings:andDelegates:";
+
+const OPENFEINT_ADD_ONS: &[&str] = &["OFXStore"];
+
+fn initialize_openfeint_add_ons(env: &mut Environment) {
+    let stack_pointer = env.cpu.regs()[crate::cpu::Cpu::SP];
+    let settings_ptr: ConstPtr<id> = ConstPtr::from_bits(stack_pointer + guest_size_of::<id>());
+    let settings = env.mem.read(settings_ptr);
+    for &add_on in OPENFEINT_ADD_ONS {
+        let Some(class) = env.objc.get_class(add_on, false, &env.mem) else {
+            continue;
+        };
+        if env.objc.is_fake_class(class) || env.objc.is_unimplemented_class(class) {
+            continue;
+        }
+        log!("Initializing OpenFeint add-on {}", add_on);
+        let _: () = msg![env; class initializeAddOn:settings];
+    }
+}
+
 #[allow(non_snake_case)]
 fn objc_msgSend_inner(
     env: &mut Environment,
@@ -308,6 +329,12 @@ Type mismatch when sending message {} to {:?}!
                 if is_metaclass { "class" } else { "instance" },
                 selector.as_str(&env.mem),
             );
+            let is_openfeint_initialization = is_metaclass
+                && name == "OpenFeint"
+                && selector.as_str(&env.mem) == OPENFEINT_INITIALIZATION_SELECTOR;
+            if is_openfeint_initialization {
+                initialize_openfeint_add_ons(env);
+            }
             env.cpu.regs_mut()[0..2].fill(0);
             return;
         } else {
