@@ -32,7 +32,7 @@ use crate::objc::{
 use crate::{fs, Environment};
 use encoding_rs::{SHIFT_JIS, WINDOWS_1252};
 use std::borrow::Cow;
-use std::collections::HashMap;
+use std::collections::{HashMap, HashSet};
 use std::io::Write;
 use std::iter::Peekable;
 use std::string::FromUtf16Error;
@@ -69,6 +69,7 @@ pub const NSMaximumStringLength: NSUInteger = (i32::MAX - 1) as _;
 #[derive(Default)]
 pub struct State {
     static_str_pool: HashMap<&'static str, id>,
+    deferred_dealloc: HashSet<id>,
 }
 impl State {
     fn get(env: &mut Environment) -> &mut Self {
@@ -1329,6 +1330,16 @@ pub const CLASSES: ClassExports = objc_classes! {
 + (id)allocWithZone:(NSZonePtr)_zone {
     let host_object = Box::new(StringHostObject::Utf8(Cow::Borrowed("")));
     env.objc.alloc_object(this, host_object, &mut env.mem)
+}
+
+- (())dealloc {
+    if State::get(env).deferred_dealloc.insert(this) {
+        env.objc.resurrect_object(this);
+        autorelease(env, this);
+        return;
+    }
+    State::get(env).deferred_dealloc.remove(&this);
+    env.objc.dealloc_object(this, &mut env.mem)
 }
 
 // TODO: more init methods

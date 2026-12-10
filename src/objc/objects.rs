@@ -314,6 +314,14 @@ impl super::ObjC {
         *refcount = refcount.checked_add(1).unwrap();
     }
 
+    pub fn resurrect_object(&mut self, object: id) {
+        let Some(entry) = self.objects.get_mut(&object) else {
+            panic!("No entry found for object {object:?}, it may have already been deallocated");
+        };
+        assert!(entry.refcount.is_none());
+        entry.refcount = NonZeroU32::new(1);
+    }
+
     /// Decrease the refcount of a reference-counted object. Do not call this
     /// directly unless you're implementing `release` on `NSObject`. That method
     /// may be overridden.
