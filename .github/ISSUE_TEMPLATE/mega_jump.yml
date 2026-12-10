@@ -1,0 +1,59 @@
+name: Report a problem with Mega Jump
+description: A Mega Jump build behaves differently from the status table in the README, or a playable build crashes or misbehaves.
+labels: ["mega jump"]
+body:
+  - type: markdown
+    attributes:
+      value: |
+        This repository only takes reports about Mega Jump running in this
+        fork. Please check the [status table](https://github.com/PTemuri/touchHLE_MJ#status)
+        first: builds listed as “Does not start” are known not to work.
+  - type: dropdown
+    attributes:
+      label: Mega Jump version
+      description: The app picker shows the version under the icon.
+      options:
+        - '2.0'
+        - '2.0.2'
+        - '2.0.7'
+        - '12.0.0'
+        - '16.0.2'
+        - '17.0.4'
+        - '20.0.0'
+        - '21.0.4'
+        - Another version (name it below)
+    validations:
+      required: true
+  - type: input
+    attributes:
+      label: Build of this fork
+      description: The version text in the bottom right corner of the app picker.
+      placeholder: 'v0.3.0-40-g71f4aba'
+    validations:
+      required: true
+  - type: input
+    attributes:
+      label: Device and operating system
+      placeholder: Samsung Galaxy S22, Android 16
+    validations:
+      required: true
+  - type: textarea
+    attributes:
+      label: What happened?
+      description: What you did, what you expected and what you got. Say whether it happens every time.
+    validations:
+      required: true
+  - type: textarea
+    attributes:
+      label: Log
+      description: |
+        On Android, paste the contents of touchHLE_log.txt (the “File manager”
+        button in the app picker opens its folder). On Windows or macOS, paste
+        the terminal output.
+      render: 'text'
+  - type: checkboxes
+    attributes:
+      label: By submitting this issue, I confirm that…
+      options:
+        - label: I have not attached or linked to a copy of the game, and I am not asking where to get one.
+          required: true

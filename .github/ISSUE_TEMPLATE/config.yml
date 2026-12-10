@@ -1,5 +1,8 @@
 blank_issues_enabled: false
 contact_links:
-  - name: File an app compatibility report
-    about: The app compatibility database tracks which apps do and don't work in touchHLE.
+  - name: Anything that is not about Mega Jump
+    about: Emulator bugs, features and other apps belong with touchHLE. Please read its contribution guide first.
+    url: https://github.com/touchHLE/touchHLE/blob/trunk/CONTRIBUTING.md
+  - name: App compatibility reports
+    about: touchHLE's app compatibility database tracks which apps work.
     url: https://appdb.touchhle.org/
