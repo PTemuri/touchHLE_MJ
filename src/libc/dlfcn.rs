@@ -5,8 +5,8 @@
  */
 //! `dlfcn.h` (`dlopen()` and friends)
 
-use crate::dyld::{export_c_func, FunctionExports};
-use crate::mem::{ConstPtr, MutVoidPtr, Ptr};
+use crate::dyld::{export_c_func, Dyld, FunctionExports};
+use crate::mem::{ConstPtr, ConstVoidPtr, MutVoidPtr, Ptr};
 use crate::Environment;
 
 const RTLD_DEFAULT: MutVoidPtr = Ptr::from_bits(-2 as _);
@@ -40,11 +40,15 @@ fn dlsym(env: &mut Environment, handle: MutVoidPtr, symbol: ConstPtr<u8>) -> Mut
     // no symbol found, since it most likely indicates a missing host function.
     // TODO: Symbol lookup should be scoped to the specific library requested,
     // where appropriate!
-    let addr = env
+    if let Ok(addr) = env
         .dyld
         .create_proc_address(&mut env.mem, &mut env.cpu, &symbol)
-        .unwrap_or_else(|_| panic!("dlsym() for unimplemented function {symbol}"));
-    Ptr::from_bits(addr.addr_with_thumb_bit())
+    {
+        return Ptr::from_bits(addr.addr_with_thumb_bit());
+    }
+    Dyld::create_constant_address(env, &symbol)
+        .unwrap_or_else(|| panic!("dlsym() for unimplemented symbol {symbol}"))
+        .cast_mut()
 }
 
 fn dlclose(env: &mut Environment, handle: MutVoidPtr) -> i32 {
@@ -54,8 +58,26 @@ fn dlclose(env: &mut Environment, handle: MutVoidPtr) -> i32 {
     0 // success
 }
 
+fn _dyld_image_count(_env: &mut Environment) -> u32 {
+    log!("TODO: _dyld_image_count() -> 0");
+    0
+}
+
+fn _dyld_get_image_header(_env: &mut Environment, image_index: u32) -> ConstVoidPtr {
+    log!("TODO: _dyld_get_image_header({}) -> NULL", image_index);
+    Ptr::null()
+}
+
+fn _dyld_get_image_name(_env: &mut Environment, image_index: u32) -> ConstPtr<u8> {
+    log!("TODO: _dyld_get_image_name({}) -> NULL", image_index);
+    Ptr::null()
+}
+
 pub const FUNCTIONS: FunctionExports = &[
     export_c_func!(dlopen(_, _)),
     export_c_func!(dlsym(_, _)),
     export_c_func!(dlclose(_)),
+    export_c_func!(_dyld_image_count()),
+    export_c_func!(_dyld_get_image_header(_)),
+    export_c_func!(_dyld_get_image_name(_)),
 ];

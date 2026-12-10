@@ -1876,6 +1876,10 @@ impl Environment {
             .mem
             .alloc_and_write_cstr(self.fs.home_directory().as_str().as_bytes());
         self.env_vars.insert(b"HOME".to_vec(), home_value_cstr);
+
+        let tmpdir = format!("{}/", self.fs.home_directory().join("tmp").as_str());
+        let tmpdir_value_cstr = self.mem.alloc_and_write_cstr(tmpdir.as_bytes());
+        self.env_vars.insert(b"TMPDIR".to_vec(), tmpdir_value_cstr);
     }
 
     fn get_sorted_bin_indices(&self) -> Result<Vec<usize>, String> {

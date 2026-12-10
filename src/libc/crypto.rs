@@ -6,7 +6,7 @@
 //! CommonCrypto and friends
 
 use crate::dyld::FunctionExports;
-use crate::mem::{ConstVoidPtr, MutPtr};
+use crate::mem::{ConstVoidPtr, GuestUSize, MutPtr, MutVoidPtr};
 use crate::{export_c_func, Environment};
 use digest::Digest;
 use md5::Md5;
@@ -70,10 +70,63 @@ fn CC_SHA1(env: &mut Environment, data: ConstVoidPtr, len: u32, md: MutPtr<u8>) 
     md
 }
 
+type CCHmacAlgorithm = u32;
+#[allow(non_upper_case_globals)]
+const kCCHmacAlgSHA1: CCHmacAlgorithm = 0;
+#[allow(non_upper_case_globals)]
+const kCCHmacAlgMD5: CCHmacAlgorithm = 1;
+
+fn hmac<D: Digest>(key: &[u8], data: &[u8]) -> Vec<u8> {
+    const BLOCK_SIZE: usize = 64;
+    const INNER_PAD: u8 = 0x36;
+    const OUTER_PAD: u8 = 0x5c;
+
+    let mut block_key = [0u8; BLOCK_SIZE];
+    if key.len() > BLOCK_SIZE {
+        let hashed_key = D::digest(key);
+        block_key[..hashed_key.len()].copy_from_slice(&hashed_key);
+    } else {
+        block_key[..key.len()].copy_from_slice(key);
+    }
+
+    let inner_digest = D::new()
+        .chain_update(block_key.map(|byte| byte ^ INNER_PAD))
+        .chain_update(data)
+        .finalize();
+    D::new()
+        .chain_update(block_key.map(|byte| byte ^ OUTER_PAD))
+        .chain_update(inner_digest)
+        .finalize()
+        .to_vec()
+}
+
+fn CCHmac(
+    env: &mut Environment,
+    algorithm: CCHmacAlgorithm,
+    key: ConstVoidPtr,
+    key_length: GuestUSize,
+    data: ConstVoidPtr,
+    data_length: GuestUSize,
+    mac_out: MutVoidPtr,
+) {
+    let key = env.mem.bytes_at(key.cast(), key_length).to_vec();
+    let data = env.mem.bytes_at(data.cast(), data_length).to_vec();
+    #[allow(non_upper_case_globals)]
+    let mac = match algorithm {
+        kCCHmacAlgSHA1 => hmac::<Sha1>(&key, &data),
+        kCCHmacAlgMD5 => hmac::<Md5>(&key, &data),
+        _ => unimplemented!("CCHmac algorithm {}", algorithm),
+    };
+    env.mem
+        .bytes_at_mut(mac_out.cast(), mac.len() as GuestUSize)
+        .copy_from_slice(&mac);
+}
+
 pub const FUNCTIONS: FunctionExports = &[
     export_c_func!(CC_MD5_Init(_)),
     export_c_func!(CC_MD5_Update(_, _, _)),
     export_c_func!(CC_MD5_Final(_, _)),
     export_c_func!(CC_MD5(_, _, _)),
     export_c_func!(CC_SHA1(_, _, _)),
+    export_c_func!(CCHmac(_, _, _, _, _, _)),
 ];

@@ -16,7 +16,6 @@ use std::time::Duration;
 #[allow(non_camel_case_types)]
 type useconds_t = u32;
 
-const F_OK: i32 = 0; // file existence
 const X_OK: i32 = 1; // execute/search permission
 const W_OK: i32 = 2; // write permission
 const R_OK: i32 = 4; // read permission
@@ -79,43 +78,24 @@ fn access(env: &mut Environment, path: ConstPtr<u8>, mode: i32) -> i32 {
     let binding = env.mem.cstr_at_utf8(path).unwrap();
     let guest_path = GuestPath::new(&binding);
     let (exists, read, write, execute) = env.fs.access(guest_path);
-    // TODO: support ORing
-    match mode {
-        F_OK => {
-            if exists {
-                0
-            } else {
-                set_errno(env, ENOENT);
-                -1
-            }
-        }
-        X_OK => {
-            if execute {
-                0
-            } else {
-                set_errno(env, EACCES);
-                -1
-            }
-        }
-        W_OK => {
-            if write {
-                0
-            } else {
-                set_errno(env, EROFS);
-                -1
-            }
-        }
-        R_OK => {
-            if read {
-                0
-            } else {
-                // TODO: is it the correct error?
-                set_errno(env, EACCES);
-                -1
-            }
-        }
-        _ => unimplemented!("{}", mode),
+    if !exists {
+        set_errno(env, ENOENT);
+        return -1;
     }
+    if mode & X_OK != 0 && !execute {
+        set_errno(env, EACCES);
+        return -1;
+    }
+    if mode & W_OK != 0 && !write {
+        set_errno(env, EROFS);
+        return -1;
+    }
+    if mode & R_OK != 0 && !read {
+        // TODO: is it the correct error?
+        set_errno(env, EACCES);
+        return -1;
+    }
+    0
 }
 
 fn unlink(env: &mut Environment, path: ConstPtr<u8>) -> i32 {

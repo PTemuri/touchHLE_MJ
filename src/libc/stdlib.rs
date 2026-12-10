@@ -24,6 +24,7 @@ pub struct State {
     rand: u32,
     random: u32,
     arc4random: u32,
+    rand48: Option<u64>,
     fcvt_buf: Option<MutPtr<u8>>,
 }
 
@@ -234,6 +235,34 @@ fn random(env: &mut Environment) -> i32 {
 
     env.libc_state.stdlib.random = prng(env.libc_state.stdlib.random);
     (env.libc_state.stdlib.random as i32) & RAND_MAX
+}
+
+const RAND48_DEFAULT_STATE: u64 = 0x1234ABCD330E;
+const RAND48_SEED_LOW_BITS: u64 = 0x330E;
+const RAND48_MULTIPLIER: u64 = 0x5DEECE66D;
+const RAND48_INCREMENT: u64 = 0xB;
+const RAND48_MASK: u64 = (1 << 48) - 1;
+
+fn rand48_next(env: &mut Environment) -> u64 {
+    let state = env.libc_state.stdlib.rand48.unwrap_or(RAND48_DEFAULT_STATE);
+    let next = state
+        .wrapping_mul(RAND48_MULTIPLIER)
+        .wrapping_add(RAND48_INCREMENT)
+        & RAND48_MASK;
+    env.libc_state.stdlib.rand48 = Some(next);
+    next
+}
+fn srand48(env: &mut Environment, seed: i32) {
+    env.libc_state.stdlib.rand48 = Some(((seed as u32 as u64) << 16) | RAND48_SEED_LOW_BITS);
+}
+fn drand48(env: &mut Environment) -> f64 {
+    rand48_next(env) as f64 / (RAND48_MASK + 1) as f64
+}
+fn lrand48(env: &mut Environment) -> i32 {
+    (rand48_next(env) >> 17) as i32
+}
+fn mrand48(env: &mut Environment) -> i32 {
+    (rand48_next(env) >> 16) as i32
 }
 
 fn arc4random(env: &mut Environment) -> u32 {
@@ -674,6 +703,10 @@ pub const FUNCTIONS: FunctionExports = &[
     export_c_func!(srandom(_)),
     export_c_func!(random()),
     export_c_func!(arc4random()),
+    export_c_func!(srand48(_)),
+    export_c_func!(drand48()),
+    export_c_func!(lrand48()),
+    export_c_func!(mrand48()),
     export_c_func!(div(_, _)),
     export_c_func!(getenv(_)),
     export_c_func!(setenv(_, _, _)),

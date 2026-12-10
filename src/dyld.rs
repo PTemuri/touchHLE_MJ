@@ -611,21 +611,30 @@ impl Dyld {
 
         let to_link = std::mem::take(&mut env.dyld.constants_to_link_later);
         for (symbol_ptr_ptr, template) in to_link {
-            let symbol_ptr: ConstVoidPtr = match template {
-                HostConstant::NSString(static_str) => {
-                    let string_ptr = ns_string::get_static_str(env, static_str);
-                    let string_ptr_ptr = env.mem.alloc_and_write(string_ptr);
-                    string_ptr_ptr.cast().cast_const()
-                }
-                HostConstant::NullPtr => {
-                    let null_ptr: ConstVoidPtr = Ptr::null();
-                    let null_ptr_ptr = env.mem.alloc_and_write(null_ptr);
-                    null_ptr_ptr.cast().cast_const()
-                }
-                HostConstant::Custom(f) => f(env),
-            };
+            let symbol_ptr = Self::create_constant(env, template);
             env.mem.write(symbol_ptr_ptr, symbol_ptr.cast());
         }
+    }
+
+    fn create_constant(env: &mut Environment, template: &HostConstant) -> ConstVoidPtr {
+        match template {
+            HostConstant::NSString(static_str) => {
+                let string_ptr = ns_string::get_static_str(env, static_str);
+                let string_ptr_ptr = env.mem.alloc_and_write(string_ptr);
+                string_ptr_ptr.cast().cast_const()
+            }
+            HostConstant::NullPtr => {
+                let null_ptr: ConstVoidPtr = Ptr::null();
+                let null_ptr_ptr = env.mem.alloc_and_write(null_ptr);
+                null_ptr_ptr.cast().cast_const()
+            }
+            HostConstant::Custom(f) => f(env),
+        }
+    }
+
+    pub fn create_constant_address(env: &mut Environment, symbol: &str) -> Option<ConstVoidPtr> {
+        let (_, template) = search_host_dylibs(|dylib| dylib.constant_exports, symbol)?;
+        Some(Self::create_constant(env, template))
     }
 
     /// Return a host function that can be called to handle an SVC instruction
