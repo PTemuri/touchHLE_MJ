@@ -467,6 +467,10 @@ fn substitute_classes(
         || name.starts_with("Flurry")
         || name.starts_with("Mobclix")
         || name.starts_with("OpenFeint")
+        || name.starts_with("PH")
+        || name.starts_with("PlayHaven")
+        || (name.starts_with("OF") && name.ends_with("Service"))
+        || name.starts_with("SHK")
         || name.starts_with("Tapjoy"))
     {
         return None;
