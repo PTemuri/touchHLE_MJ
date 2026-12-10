@@ -1355,8 +1355,18 @@ pub const CLASSES: ClassExports = objc_classes! {
     env.objc.alloc_object(this, host_object, &mut env.mem)
 }
 
+// Deallocation is deferred until the current autorelease pool is drained.
+//
+// Some apps use a string just after releasing their last reference to it.
+// For example, Mega Jump takes a sprite frame name out of a cocos2d CCArray,
+// removes it from the array (which releases it) and then passes it to
+// -[CCSpriteFrameCache removeSpriteFrameByName:]. On a real device this
+// use-after-free goes unnoticed, because the freed memory is still intact.
 - (())dealloc {
     if State::get(env).deferred_dealloc.insert(this) {
+        // First time: bring the string back with a single reference owned by
+        // the autorelease pool. When the pool lets go of it, and nobody else
+        // has retained it in the meantime, we end up here again.
         env.objc.resurrect_object(this);
         autorelease(env, this);
         return;
