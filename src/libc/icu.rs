@@ -358,7 +358,8 @@ fn uregex_end(
 }
 
 /// Copies `text` to the caller's buffer as far as it fits and advances the
-/// buffer pointer and remaining capacity, as the `uregex_append…` functions do.
+/// buffer pointer and remaining capacity, as `uregex_appendReplacement` and
+/// `uregex_appendTail` do.
 fn append(
     env: &mut Environment,
     text: &[u16],
