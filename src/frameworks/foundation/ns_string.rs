@@ -300,6 +300,22 @@ pub fn from_rust_ordering(ordering: std::cmp::Ordering) -> NSComparisonResult {
     }
 }
 
+/// Escapes the bytes of `string` that RFC 2396 does not allow in a URL, as
+/// `-[NSString stringByAddingPercentEscapesUsingEncoding:]` does. Reserved
+/// characters such as `/`, `?` and `&` are left alone; `%`, `#`, `[` and `]`
+/// are escaped.
+fn add_percent_escapes(string: &str) -> String {
+    let mut escaped = String::with_capacity(string.len());
+    for &byte in string.as_bytes() {
+        if byte.is_ascii_alphanumeric() || b"-_.!~*'();/?:@&=+$,".contains(&byte) {
+            escaped.push(byte as char);
+        } else {
+            escaped.push_str(&format!("%{byte:02X}"));
+        }
+    }
+    escaped
+}
+
 pub const CLASSES: ClassExports = objc_classes! {
 
 (env, this, _cmd);
@@ -1021,15 +1037,12 @@ pub const CLASSES: ClassExports = objc_classes! {
 
 - (id)stringByAddingPercentEscapesUsingEncoding:(NSStringEncoding)encoding {
     assert!(encoding == NSASCIIStringEncoding || encoding == NSUTF8StringEncoding); // TODO: other encodings
-    // TODO: implement escaping as per RFC 2396
-    let str = to_rust_string(env, this);
-    // FIXME: figure out why '[' and ']' are escaped on iOS simulator
-    assert!(str.as_bytes().iter().all(|byte| {
-        (byte.is_ascii_alphanumeric() || b"-_.~".contains(byte)) // unreserved
-        || b"!*'();:@&=+$,/?%#".contains(byte) // reserved
-    }));
-    let new: id = msg![env; this copy];
-    autorelease(env, new)
+    let string = to_rust_string(env, this);
+    if encoding == NSASCIIStringEncoding && !string.is_ascii() {
+        return nil;
+    }
+    let new_string = from_rust_string(env, add_percent_escapes(&string));
+    autorelease(env, new_string)
 }
 
 - (id)stringByAppendingPathComponent:(id)component { // NSString*
@@ -2187,4 +2200,19 @@ fn string_by_replacing_occurrences_inner(
     let result_ns_string = msg_class![env; _touchHLE_NSString alloc];
     *env.objc.borrow_mut(result_ns_string) = StringHostObject::Utf16(result);
     autorelease(env, result_ns_string)
+}
+
+#[cfg(test)]
+mod percent_escape_tests {
+    use super::add_percent_escapes;
+
+    #[test]
+    fn test_add_percent_escapes() {
+        assert_eq!(
+            add_percent_escapes("http://example.com/a b?c=d&e=100%#[f]"),
+            "http://example.com/a%20b?c=d&e=100%25%23%5Bf%5D"
+        );
+        assert_eq!(add_percent_escapes("naïve"), "na%C3%AFve");
+        assert_eq!(add_percent_escapes("-_.!~*'()"), "-_.!~*'()");
+    }
 }
