@@ -22,7 +22,7 @@ What "Playable" covers:
 
 * 2.0: main menu, level start, coin collection and scoring.
 * 2.0.2: main menu, the how-to-play screen, a full round with power-ups and the Game Over screen.
-* 2.0.7: main menu, stage select, a full round and the Game Over screen.
+* 2.0.7: main menu, stage select, a full round and the Game Over screen; the "get set" page with its toolbar, and the extras screen with its tabs.
 * 12.0.0: first-launch feature screen, main menu, settings bar, store, stage select, several rounds in a row and the Game Over screen. High scores persist between launches.
 * 16.0.2: main menu, stage select with the worlds and stages from the bundled catalog, the how-to-play screen, seven rounds in a row, the Game Over screen with coins, high score and weekly rank, and the store pages. The catalog and the high score persist between launches.
 * 16.0.3: main menu, settings bar, store pages, help, news, stage select with its world and stage arrows, the how-to-play screen, a full round and the Game Over screen. It differs from 16.0.2 by an added video-advertising SDK and two purchase dialogs.
@@ -30,6 +30,8 @@ What "Playable" covers:
 Remaining problems:
 
 * 16.0.x: "Use as remote" and "Use as display" search for another device forever, because there are no Game Kit sessions.
+* Web pages stay blank: the "get set" page of 2.0.x and the offers page behind "FREE MP!" show their bars and an empty page, as they would on a device with no connection. "Done" leaves them.
+* The Facebook, Twitter and YouTube buttons open the link in the device's browser and end the game, which is how touchHLE treats every link an app opens.
 * Sound and tilt control have not been checked by a person on the current build.
 * 16.0.2: after a crash that interrupted the end of a round, the next three launches crashed at the same point with a message sent to a freed object. It stopped once a round completed, and has not happened again in seventeen rounds, including on a fresh save.
 * 17.0.4, 20.0.0: built with ARC. They stop at the first call to `objc_release`.
@@ -98,6 +100,9 @@ Foundation:
 * `-[NSDate isEqualToDate:]`, `+[NSTimeZone timeZoneWithAbbreviation:]`.
 * `-[NSObject self]`, `-[NSDictionary keysSortedByValueUsingSelector:]`, `-[NSProcessInfo globallyUniqueString]`; dates can be archived with `NSKeyedArchiver`.
 * `NSKeyedUnarchiver` decodes the archive's null reference as `nil`. It used to return the string `$null`, which crashed 16.0.3 on its second launch when AdColony read back the state it saves on exit.
+* `-[NSString stringByAddingPercentEscapesUsingEncoding:]` escapes what RFC 2396 does not allow in a URL. It used to stop touchHLE on any string that needed escaping, which crashed 2.0.7 when the "get set" button built its web address.
+* `UIToolbar` and `UINavigationBar` show their items: bar button items with a title, an image or a system item become buttons that send the item's action, and a navigation bar shows the top item's title. They are flat bars without the gradients of the real ones. The "get set" page of 2.0.x and the offers page behind "FREE MP!" in 12.0.0 and 16.0.3 rely on a "Done" button in such a bar to get back to the menu.
+* `-[UIViewController presentModalViewController:animated:]`, `modalViewController`, `parentViewController` and a working `dismissModalViewControllerAnimated:`. The presented view covers the window with no transition. A view controller in a `UINavigationController` has it as its parent. "FREE MP!" crashed without these.
 * `-[NSNumber objCType]`, `-[NSString longLongValue]`.
 * `-[NSURL path]` for full URLs, `-[NSURL relativePath]`, `-[NSURL standardizedURL]`.
 * `-[NSFileManager setAttributes:ofItemAtPath:error:]`; creating a directory at a nil path returns failure.
