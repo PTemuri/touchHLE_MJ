@@ -37,7 +37,7 @@ Every later stage needs regression runs across all playable builds. Today a run 
 * One recorded round per playable build, kept with the tests.
 * A debugging mode that keeps freed Objective-C objects as zombies and reports any message sent to them, with the history of the object.
 
-Finished when the regression run for all playable builds is one command with a pass or fail result.
+Finished when the regression run for all playable builds is one command with a pass or fail result. See [replays.md](replays.md).
 
 ## 3. Android interface
 
