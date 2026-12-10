@@ -6,7 +6,9 @@
 //! `UIImage`.
 
 use crate::dyld::{export_c_func, FunctionExports};
-use crate::frameworks::core_graphics::cg_context::CGContextDrawImage;
+use crate::frameworks::core_graphics::cg_context::{
+    CGContextDrawImage, CGContextGetCTM, CGContextRef, CGContextScaleCTM, CGContextTranslateCTM,
+};
 use crate::frameworks::core_graphics::cg_image::{
     self, CGImageGetHeight, CGImageGetWidth, CGImageRef, CGImageRelease, CGImageRetain,
 };
@@ -177,7 +179,7 @@ pub const CLASSES: ClassExports = objc_classes! {
 - (())drawInRect:(CGRect)rect {
     let context = UIGraphicsGetCurrentContext(env);
     let image = env.objc.borrow::<UIImageHostObject>(this).cg_image;
-    CGContextDrawImage(env, context, rect, image);
+    draw_image_upright(env, context, rect, image);
 }
 
 - (())drawAtPoint:(CGPoint)point {
@@ -194,7 +196,7 @@ pub const CLASSES: ClassExports = objc_classes! {
             height: CGImageGetHeight(env, image) as CGFloat,
         }
     };
-    CGContextDrawImage(env, context, rect, image);
+    draw_image_upright(env, context, rect, image);
 }
 
 @end
@@ -219,6 +221,25 @@ pub const CLASSES: ClassExports = objc_classes! {
 @end
 
 };
+
+fn draw_image_upright(
+    env: &mut Environment,
+    context: CGContextRef,
+    rect: CGRect,
+    image: CGImageRef,
+) {
+    let is_flipped = CGContextGetCTM(env, context).d < 0.0;
+    if !is_flipped {
+        CGContextDrawImage(env, context, rect, image);
+        return;
+    }
+    let offset = rect.origin.y * 2.0 + rect.size.height;
+    CGContextTranslateCTM(env, context, 0.0, offset);
+    CGContextScaleCTM(env, context, 1.0, -1.0);
+    CGContextDrawImage(env, context, rect, image);
+    CGContextScaleCTM(env, context, 1.0, -1.0);
+    CGContextTranslateCTM(env, context, 0.0, -offset);
+}
 
 fn UIImagePNGRepresentation(env: &mut Environment, image: id) -> id {
     if image == nil {
