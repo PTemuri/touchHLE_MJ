@@ -9,6 +9,11 @@ const MAIN_COPYRIGHT: &str = "
 touchHLE © 2023–2026 touchHLE project contributors.
 ";
 
+const FORK_NOTICE: &str = "
+This build is touchHLE_MJ, a fork of touchHLE for running Mega Jump.
+It is not made or supported by the touchHLE project.
+";
+
 const MAIN_LICENSE: &str = "
 This program is free software: you can redistribute it and/or modify
 it under the terms of the GNU General Public License as published by
@@ -198,6 +203,8 @@ fn print(out: &mut String, resources_are_external_files: bool) -> Result<(), std
         divider(out)?;
     }
     writeln!(out, "{MAIN_COPYRIGHT}")?;
+    writeln!(out, "{FORK_NOTICE}")?;
+    writeln!(out, "{}", crate::FORK_URL)?;
     divider(out)?;
     writeln!(out, "{MAIN_LICENSE}")?;
     divider(out)?;

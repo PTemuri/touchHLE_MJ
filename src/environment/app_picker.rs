@@ -413,7 +413,8 @@ fn app_picker_inner(
         let text = ns_string::from_rust_string(
             env,
             format!(
-                "touchHLE {}{}{}",
+                "{} · touchHLE {}{}{}",
+                crate::FORK_NAME,
                 crate::branding(),
                 if crate::branding().is_empty() {
                     ""
@@ -425,7 +426,7 @@ fn app_picker_inner(
         );
         () = msg![env; label setText:text];
         () = msg![env; label setTextAlignment:UITextAlignmentRight];
-        let font_size: CGFloat = 12.0;
+        let font_size: CGFloat = 10.0;
         let font: id = msg_class![env; UIFont systemFontOfSize:font_size];
         () = msg![env; label setFont:font];
         let text_color: id = if have_wallpaper {

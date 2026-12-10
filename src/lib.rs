@@ -62,6 +62,9 @@ use std::path::PathBuf;
 
 pub use touchHLE_version::*;
 
+pub const FORK_NAME: &str = "touchHLE_MJ";
+pub const FORK_URL: &str = "https://github.com/PTemuri/touchHLE_MJ";
+
 /// This is the true entry point on Android (SDLActivity calls it after
 /// initialization). On other platforms the true entry point is in src/bin.rs.
 #[cfg(target_os = "android")]
@@ -120,6 +123,11 @@ pub fn main<T: Iterator<Item = String>>(mut args: T) -> Result<(), String> {
         branding(),
         if branding().is_empty() { "" } else { " " },
         VERSION,
+    );
+    echo!(
+        "{} is a fork of touchHLE for Mega Jump — {}",
+        FORK_NAME,
+        FORK_URL
     );
     if GITHUB_RUN_ID.is_some() && !branding().is_empty() {
         echo!(
