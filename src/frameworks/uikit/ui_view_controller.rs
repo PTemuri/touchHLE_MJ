@@ -37,6 +37,11 @@ struct UIViewControllerHostObject {
     /// of the nib by name, may be nil.
     /// `NSBundle*`
     bundle: id,
+    /// The view controller this one presents modally, retained.
+    modal_view_controller: id,
+    /// The navigation controller this one is in, or else the view controller
+    /// that presents this one modally. Weak reference.
+    parent_view_controller: id,
 }
 impl HostObject for UIViewControllerHostObject {}
 
@@ -77,14 +82,26 @@ pub const CLASSES: ClassExports = objc_classes! {
 }
 
 - (())dealloc {
-    let &UIViewControllerHostObject { view, nib_name, bundle } = env.objc.borrow(this);
+    let &UIViewControllerHostObject {
+        view,
+        nib_name,
+        bundle,
+        modal_view_controller,
+        ..
+    } = env.objc.borrow(this);
 
     if view != nil {
         set_view_controller(env, view, nil);
     }
+    if modal_view_controller != nil {
+        env.objc
+            .borrow_mut::<UIViewControllerHostObject>(modal_view_controller)
+            .parent_view_controller = nil;
+    }
     release(env, view);
     release(env, nib_name);
     release(env, bundle);
+    release(env, modal_view_controller);
 
     env.objc.dealloc_object(this, &mut env.mem);
 }
@@ -191,8 +208,53 @@ pub const CLASSES: ClassExports = objc_classes! {
     todo_objc_setter!(this, style);
 }
 
+// The presented view covers the window. There is no transition.
+- (())presentModalViewController:(id)controller // UIViewController*
+                        animated:(bool)animated {
+    if controller == nil {
+        return;
+    }
+    () = msg![env; this dismissModalViewControllerAnimated:false];
+
+    retain(env, controller);
+    env.objc.borrow_mut::<UIViewControllerHostObject>(this).modal_view_controller = controller;
+    env.objc.borrow_mut::<UIViewControllerHostObject>(controller).parent_view_controller = this;
+
+    let own_view: id = msg![env; this view];
+    let window: id = msg![env; own_view window];
+    let container = if window != nil { window } else { own_view };
+    let bounds: CGRect = msg![env; container bounds];
+    let view: id = msg![env; controller view];
+    () = msg![env; view setFrame:bounds];
+    () = msg![env; controller viewWillAppear:animated];
+    () = msg![env; container addSubview:view];
+    () = msg![env; controller viewDidAppear:animated];
+}
+- (id)modalViewController {
+    env.objc.borrow::<UIViewControllerHostObject>(this).modal_view_controller
+}
+- (id)parentViewController {
+    env.objc.borrow::<UIViewControllerHostObject>(this).parent_view_controller
+}
 - (())dismissModalViewControllerAnimated:(bool)animated {
-    log!("TODO: [(UIViewController*){:?} dismissModalViewControllerAnimated:{}]", this, animated); // TODO
+    let &UIViewControllerHostObject {
+        modal_view_controller,
+        parent_view_controller,
+        ..
+    } = env.objc.borrow(this);
+    if modal_view_controller != nil {
+        () = msg![env; modal_view_controller viewWillDisappear:animated];
+        let view: id = msg![env; modal_view_controller view];
+        () = msg![env; view removeFromSuperview];
+        () = msg![env; modal_view_controller viewDidDisappear:animated];
+        env.objc.borrow_mut::<UIViewControllerHostObject>(this).modal_view_controller = nil;
+        env.objc
+            .borrow_mut::<UIViewControllerHostObject>(modal_view_controller)
+            .parent_view_controller = nil;
+        release(env, modal_view_controller);
+    } else if parent_view_controller != nil {
+        () = msg![env; parent_view_controller dismissModalViewControllerAnimated:animated];
+    }
 }
 - (())dismissMoviePlayerViewControllerAnimated {
     log!("TODO: [(UIViewController*){:?} dismissMoviePlayerViewControllerAnimated]", this); // TODO

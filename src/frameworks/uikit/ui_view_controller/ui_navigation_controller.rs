@@ -57,6 +57,9 @@ pub const CLASSES: ClassExports = objc_classes! {
     assert!(!stack.contains(&view_controller));
     stack.push(view_controller);
     retain(env, view_controller);
+    env.objc
+        .borrow_mut::<super::UIViewControllerHostObject>(view_controller)
+        .parent_view_controller = this;
 
     let delegate = env.objc.borrow::<UINavigationControllerHostObject>(this).delegate;
     let sel: SEL = env
@@ -122,6 +125,9 @@ pub const CLASSES: ClassExports = objc_classes! {
         // TODO: view{Will,Did}Disappear: messages for vc?
         () = msg![env; vc_view removeFromSuperview];
 
+        env.objc
+            .borrow_mut::<super::UIViewControllerHostObject>(controller)
+            .parent_view_controller = nil;
         release(env, controller);
     }
 
@@ -133,6 +139,9 @@ pub const CLASSES: ClassExports = objc_classes! {
         let next: id = msg![env; controllers objectAtIndex:i];
         tmp_stack.push(next);
         retain(env, next);
+        env.objc
+            .borrow_mut::<super::UIViewControllerHostObject>(next)
+            .parent_view_controller = this;
     }
     env.objc.borrow_mut::<UINavigationControllerHostObject>(this).navigation_stack = tmp_stack;
 
