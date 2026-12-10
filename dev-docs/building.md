@@ -96,6 +96,19 @@ cargo ndk -t arm64-v8a build
 
 - on macOS when building with CLI, you may need to specify `ANDROID_NDK` as well (same value as `ANDROID_NDK_HOME`)
 
+### Signing the Android build
+
+By default the release APK is signed with the debug key of the machine that builds it. Android only installs an update over an existing copy if both were signed with the same key, and uninstalling removes the app's folder with the games and saves in it.
+
+To sign with your own key, set these environment variables before running Gradle:
+
+* `TOUCHHLE_KEYSTORE_FILE`: path to the keystore
+* `TOUCHHLE_KEYSTORE_PASSWORD`: its password
+* `TOUCHHLE_KEY_ALIAS`: the name of the key in it
+* `TOUCHHLE_KEY_PASSWORD`: the password of that key
+
+The GitHub Actions workflow does this when the repository has the secrets `ANDROID_KEYSTORE_BASE64` (the keystore file, base64-encoded), `ANDROID_KEYSTORE_PASSWORD`, `ANDROID_KEY_ALIAS` and `ANDROID_KEY_PASSWORD`. Without them it falls back to the runner's debug key, which is different for every run.
+
 ## Other considerations
 
 The `touchHLE_dylibs` and `touchHLE_fonts` directories contain files that the resulting binary will need at runtime, so you'll need to copy them if you want to distribute the result. You also should include the license files.

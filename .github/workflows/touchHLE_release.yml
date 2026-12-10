@@ -181,6 +181,18 @@ jobs:
         ANDROID_NDK: '/usr/local/lib/android/sdk/ndk/30.0.16248370'
         ANDROID_NDK_HOME: '/usr/local/lib/android/sdk/ndk/30.0.16248370'
         CMAKE: ${{ github.workspace }}/vendor/cmake/bin/cmake
+        # The Gradle build sets this itself, see `android\app\build.gradle.kts`
+        CFLAGS_aarch64_linux_android: -include ${{ github.workspace }}/android/app/jni/ndk_compat.h
+    # Without the secrets (a fork, or a pull request from one) the build is
+    # signed with the runner's temporary debug key instead.
+    - name: Set up the signing key
+      env:
+        KEYSTORE_BASE64: ${{ secrets.ANDROID_KEYSTORE_BASE64 }}
+      run: |
+        if [ -n "$KEYSTORE_BASE64" ]; then
+          echo "$KEYSTORE_BASE64" | base64 --decode > "$RUNNER_TEMP/release.keystore"
+          echo "TOUCHHLE_KEYSTORE_FILE=$RUNNER_TEMP/release.keystore" >> "$GITHUB_ENV"
+        fi
     # Don't attempt to run tests (can't run on Android).
     - name: Build for Android
       run: cd android && ../gradle/gradle-9.9.3/bin/gradle assembleRelease && mv app/build/outputs/apk/release/app-release.apk ../touchHLE.apk
@@ -188,6 +200,9 @@ jobs:
         # The version should match the ndkVersion defined in `android\app\build.gradle`
         ANDROID_NDK_ROOT: '/usr/local/lib/android/sdk/ndk/30.0.16248370'
         CMAKE: ${{ github.workspace }}/vendor/cmake/bin/cmake
+        TOUCHHLE_KEYSTORE_PASSWORD: ${{ secrets.ANDROID_KEYSTORE_PASSWORD }}
+        TOUCHHLE_KEY_ALIAS: ${{ secrets.ANDROID_KEY_ALIAS }}
+        TOUCHHLE_KEY_PASSWORD: ${{ secrets.ANDROID_KEY_PASSWORD }}
     - uses: actions/upload-artifact@v7
       with:
         name: touchHLE_Android_AArch64
@@ -201,12 +216,17 @@ jobs:
         version="$(cargo run --quiet --package touchHLE_version)"
         apk="touchHLE_MJ_${version}_Android_AArch64.apk"
         cp touchHLE.apk "$apk"
+        if [ -n "$TOUCHHLE_KEYSTORE_FILE" ]; then
+          signing="Signed with this repository's key, so it installs over earlier builds signed with the same key."
+        else
+          signing="Signed with a temporary key. Android will not install it over an earlier build: uninstall the earlier build first. Uninstalling removes the app's folder, with the games and saves in it, so copy those out before."
+        fi
         cat > release-notes.md <<NOTES
         Automatic build of \`megajump-fixes\` at ${GITHUB_SHA}.
 
         Android, 64-bit ARM. No game files are included.
 
-        Each automatic build is signed with a different temporary key. Android will not install it over an earlier build: uninstall the earlier build first. Uninstalling removes the app's folder, with the games and saves in it, so copy those out before.
+        ${signing}
         NOTES
         gh release delete latest-build --repo "$GITHUB_REPOSITORY" --cleanup-tag --yes || true
         gh release create latest-build "$apk" --repo "$GITHUB_REPOSITORY" --target "$GITHUB_SHA" --prerelease --title "Latest build ($version)" --notes-file release-notes.md

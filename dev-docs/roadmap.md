@@ -12,8 +12,9 @@ Make the pages GitHub shows for this repository describe the fork instead of rep
 * Repository description, topics and website link; default branch `megajump-fixes`.
 * Links inside the app (the `touchHLE.org` button, copyright pages) keep pointing at touchHLE, with a line identifying the fork.
 * Run the build workflow for `megajump-fixes` (it only runs for `trunk` today) and attach the Android build of every push as a pre-release.
+* Sign those builds with one stable key kept in repository secrets, so that a new build installs over the previous one without losing the games and saves.
 
-Finished when no page on the repository reads as if this were the touchHLE project itself, and every push produces an installable build.
+Finished when no page on the repository reads as if this were the touchHLE project itself, and every push produces a build that installs over the previous one.
 
 ## 1. Mega Jump up to version 16
 
@@ -83,7 +84,7 @@ Finished when every dependency is current or has a written reason not to be, and
 
 ## 8. Release
 
-* Signed release builds from the workflow set up in stage 0, with the signing key kept in repository secrets.
+* Release builds from the workflow and signing key set up in stage 0.
 * Version numbering that shows both the touchHLE base and the fork revision.
 * Release notes with the supported Mega Jump versions; no game files in the repository or the releases.
 * Licence texts in the app and on the release page (source under MPL 2.0, binaries under GPL 3 or later).

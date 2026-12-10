@@ -149,9 +149,22 @@ android {
         sourceCompatibility(JavaVersion.VERSION_11)
         targetCompatibility(JavaVersion.VERSION_11)
     }
+    val releaseKeystore = System.getenv("TOUCHHLE_KEYSTORE_FILE")
+    val haveReleaseKeystore = !releaseKeystore.isNullOrEmpty()
+    signingConfigs {
+        if (haveReleaseKeystore) {
+            create("release") {
+                storeFile = file(releaseKeystore)
+                storePassword = System.getenv("TOUCHHLE_KEYSTORE_PASSWORD")
+                keyAlias = System.getenv("TOUCHHLE_KEY_ALIAS")
+                keyPassword = System.getenv("TOUCHHLE_KEY_PASSWORD")
+            }
+        }
+    }
     buildTypes {
         release {
-            signingConfig = signingConfigs.getByName("debug")
+            signingConfig =
+                signingConfigs.getByName(if (haveReleaseKeystore) "release" else "debug")
             isMinifyEnabled = false
             isDebuggable = true // allow use of ADB to manage files, etc
         }
