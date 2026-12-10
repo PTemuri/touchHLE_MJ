@@ -180,19 +180,21 @@ impl BundleData {
     }
 
     pub fn read_plist(&mut self) -> Result<Vec<u8>, String> {
+        self.read_file("Info.plist")
+    }
+
+    /// Read a file from the top level of the bundle.
+    pub fn read_file(&mut self, name: &str) -> Result<Vec<u8>, String> {
         match self {
-            BundleData::HostDirectory(path) => {
-                std::fs::read(path.join("Info.plist")).map_err(|e| {
-                    format!("Could not read Info.plist from the app bundle directory: {e}")
-                })
-            }
+            BundleData::HostDirectory(path) => std::fs::read(path.join(name))
+                .map_err(|e| format!("Could not read {name} from the app bundle directory: {e}")),
             BundleData::Zip { zip, bundle_path } => {
                 let mut file = zip
-                    .by_name(&format!("{bundle_path}/Info.plist"))
-                    .map_err(|e| format!("Could not open Info.plist from the IPA archive: {e}"))?;
+                    .by_name(&format!("{bundle_path}/{name}"))
+                    .map_err(|e| format!("Could not open {name} from the IPA archive: {e}"))?;
                 let mut buf = Vec::new();
                 file.read_to_end(&mut buf)
-                    .map_err(|e| format!("Could not read Info.plist from the IPA archive: {e}"))?;
+                    .map_err(|e| format!("Could not read {name} from the IPA archive: {e}"))?;
                 Ok(buf)
             }
         }

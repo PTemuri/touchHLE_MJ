@@ -28,6 +28,8 @@
 #[macro_use]
 mod log;
 mod abi;
+#[cfg(target_os = "android")]
+mod android_library;
 mod audio;
 mod bundle;
 mod cpu;
@@ -68,11 +70,15 @@ pub const FORK_URL: &str = "https://github.com/PTemuri/touchHLE_MJ";
 
 /// This is the true entry point on Android (SDLActivity calls it after
 /// initialization). On other platforms the true entry point is in src/bin.rs.
+///
+/// # Safety
+///
+/// `argv` must be null or point to `argc` C strings, as SDL passes it.
 #[cfg(target_os = "android")]
 #[no_mangle]
-pub extern "C" fn SDL_main(
-    _argc: std::ffi::c_int,
-    _argv: *const *const std::ffi::c_char,
+pub unsafe extern "C" fn SDL_main(
+    argc: std::ffi::c_int,
+    argv: *const *const std::ffi::c_char,
 ) -> std::ffi::c_int {
     // Rust's default panic handler prints to stderr, but on Android that just
     // gets discarded, so we set a custom hook to make debugging easier.
@@ -91,10 +97,30 @@ pub extern "C" fn SDL_main(
         }
     }));
 
-    // Empty args: brings up app picker.
-    match main([String::new()].into_iter()) {
+    // The arguments come from `MainActivity.getArguments()`. With none, the
+    // app picker comes up.
+    let args: Vec<String> = (0..argc.max(1) as usize)
+        .map(|i| {
+            if argv.is_null() {
+                return String::new();
+            }
+            let arg = unsafe { *argv.add(i) };
+            if arg.is_null() {
+                return String::new();
+            }
+            unsafe { std::ffi::CStr::from_ptr(arg) }
+                .to_string_lossy()
+                .into_owned()
+        })
+        .collect();
+    match main(args.into_iter()) {
         Ok(_) => echo!("touchHLE finished"),
-        Err(e) => echo!("touchHLE errored: {e:?}"),
+        Err(e) => {
+            echo!("touchHLE errored: {e:?}");
+            if !window::error_messagebox_shown() {
+                window::show_error_messagebox(None, &e);
+            }
+        }
     }
     0
 }

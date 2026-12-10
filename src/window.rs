@@ -1549,8 +1549,18 @@ pub fn open_url(env: &mut Environment, url: &str) -> Result<(), String> {
 ///
 /// The window argument allows for passing in the parent window for the
 /// messagebox, which is not required but should be done if possible.
+static ERROR_MESSAGEBOX_SHOWN: std::sync::atomic::AtomicBool =
+    std::sync::atomic::AtomicBool::new(false);
+
+/// Whether [show_error_messagebox] has been called in this process.
+#[cfg(target_os = "android")]
+pub fn error_messagebox_shown() -> bool {
+    ERROR_MESSAGEBOX_SHOWN.load(std::sync::atomic::Ordering::Relaxed)
+}
+
 pub fn show_error_messagebox(window: Option<&Window>, error_message: &str) {
     assert!(window.is_none_or(|win| win.on_main_stack));
+    ERROR_MESSAGEBOX_SHOWN.store(true, std::sync::atomic::Ordering::Relaxed);
     use sdl2::messagebox;
     let mbox = [
         messagebox::ButtonData {

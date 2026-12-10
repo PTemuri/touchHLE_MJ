@@ -24,6 +24,18 @@ pub struct Bundle {
     plist: Dictionary,
 }
 
+/// See [Bundle::summary_from_host_path].
+#[cfg_attr(not(target_os = "android"), allow(dead_code))]
+pub struct BundleSummary {
+    pub display_name: String,
+    pub version: String,
+    pub identifier: String,
+    /// Name of the app's directory inside the sandbox directory.
+    pub sandbox_name: String,
+    /// The icon as the app ships it, without rounded corners or sheen.
+    pub icon_png: Option<Vec<u8>>,
+}
+
 impl Bundle {
     /// See [Fs::new] for meaning of `read_only_mode`.
     pub fn new_bundle_and_fs_from_host_path(
@@ -67,6 +79,45 @@ impl Bundle {
         };
 
         Ok((bundle, fs))
+    }
+
+    /// Read what a list of apps needs to show about a bundle, without
+    /// setting up a filesystem or a sandbox for it.
+    #[cfg_attr(not(target_os = "android"), allow(dead_code))]
+    pub fn summary_from_host_path(mut bundle_data: BundleData) -> Result<BundleSummary, String> {
+        let plist = Value::from_reader(Cursor::new(bundle_data.read_plist()?))
+            .map_err(|_| "Could not deserialize plist data".to_string())?
+            .into_dictionary()
+            .ok_or_else(|| "plist root value is not a dictionary".to_string())?;
+        let string = |key: &str| plist.get(key).and_then(|value| value.as_string());
+        let identifier = string("CFBundleIdentifier")
+            .ok_or_else(|| "Info.plist has no CFBundleIdentifier".to_string())?
+            .to_string();
+        let version = ["CFBundleShortVersionString", "CFBundleVersion"]
+            .iter()
+            .find_map(|&key| string(key));
+        let display_name = ["CFBundleDisplayName", "CFBundleName"]
+            .iter()
+            .find_map(|&key| string(key).filter(|name| !name.is_empty()))
+            .unwrap_or(bundle_data.bundle_name())
+            .to_string();
+        let sandbox_name = crate::fs::sandbox_name(&identifier, version);
+        let version = version.unwrap_or_default().to_string();
+        let bundle = Bundle {
+            path: GuestPathBuf::from(String::new()),
+            plist,
+        };
+        let icon_png = bundle
+            .read_icon(|name| bundle_data.read_file(name).ok())
+            .ok()
+            .map(|icon| icon.to_png());
+        Ok(BundleSummary {
+            display_name,
+            version,
+            identifier,
+            sandbox_name,
+            icon_png,
+        })
     }
 
     /// Create a fake bundle (see [crate::Environment::new_without_app]).
@@ -184,7 +235,7 @@ impl Bundle {
             .or_else(|| icon_files.first())
     }
 
-    fn icon_path(&self) -> Option<GuestPathBuf> {
+    fn icon_file_name(&self) -> Option<String> {
         // TODO: Fix this to what an actual iOS device does,
         // including Retina icons and such when we get there.
         // Reference: https://developer.apple.com/library/archive/qa/qa1686/_index.html
@@ -192,45 +243,45 @@ impl Bundle {
         // 1. CFBundleIconFile,
         // 2. CFBundleIconFiles for Icon, Icon-72,
         // 3. First in CFBundleIconFiles,
-        // (Icon.png / icon.png failsafe is handled in load_icon(),
+        // (Icon.png / icon.png failsafe is handled in read_icon(),
         // since it needs filesystem access.)
-        if let Some(filename) = self.plist.get("CFBundleIconFile").or_else(|| {
-            self.plist
-                .get("CFBundleIconFiles")
-                .and_then(|v| v.as_array())
-                .and_then(|a| Self::find_icon(a))
-        }) {
-            if filename
-                .as_string()
-                .unwrap()
-                .to_lowercase()
-                .ends_with(".png")
-            {
-                Some(self.path.join(filename.as_string().unwrap()))
-            } else {
-                let filename_with_extension = format!("{}.png", filename.as_string().unwrap());
-                Some(self.path.join(filename_with_extension))
-            }
+        let filename = self
+            .plist
+            .get("CFBundleIconFile")
+            .or_else(|| {
+                self.plist
+                    .get("CFBundleIconFiles")
+                    .and_then(|v| v.as_array())
+                    .and_then(|a| Self::find_icon(a))
+            })?
+            .as_string()
+            .unwrap();
+        if filename.to_lowercase().ends_with(".png") {
+            Some(filename.to_string())
         } else {
-            None
+            Some(format!("{filename}.png"))
         }
+    }
+
+    /// Read and decode the icon. `read` takes the name of a file at the top
+    /// level of the bundle.
+    fn read_icon(&self, mut read: impl FnMut(&str) -> Option<Vec<u8>>) -> Result<Image, String> {
+        let bytes = if let Some(name) = self.icon_file_name() {
+            read(&name).ok_or_else(|| "Could not read icon file".to_string())?
+        } else {
+            // No explicit icon was specified in the plist; fall back to
+            // checking the filesystem directly for Icon.png, then icon.png.
+            read("Icon.png")
+                .or_else(|| read("icon.png"))
+                .ok_or_else(|| "Could not find app icon (Icon.png or icon.png)".to_string())?
+        };
+        Image::from_bytes(&bytes).map_err(|e| format!("Could not parse icon image: {e}"))
     }
 
     /// Load icon and round off its corners (and add sheen if needed) for
     /// display.
     pub fn load_icon(&self, fs: &Fs) -> Result<Image, String> {
-        let bytes = if let Some(path) = self.icon_path() {
-            fs.read(path)
-                .map_err(|_| "Could not read icon file".to_string())?
-        } else {
-            // No explicit icon was specified in the plist; fall back to
-            // checking the filesystem directly for Icon.png, then icon.png.
-            fs.read(self.path.join("Icon.png"))
-                .or_else(|_| fs.read(self.path.join("icon.png")))
-                .map_err(|_| "Could not find app icon (Icon.png or icon.png)".to_string())?
-        };
-        let mut image =
-            Image::from_bytes(&bytes).map_err(|e| format!("Could not parse icon image: {e}"))?;
+        let mut image = self.read_icon(|name| fs.read(self.path.join(name)).ok())?;
         // UIPrerenderedIcon is used to avoid iOS applying a sheen effect,
         // should be boolean, but some apps use a string, so we check both.
         // See https://developer.apple.com/library/archive/qa/qa1614/_index.html
@@ -312,5 +363,41 @@ impl Bundle {
                     .collect()
             })
             .unwrap_or_else(|| vec![DeviceFamily::iPhone])
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn test_summary_from_host_path() {
+        let dir = std::env::temp_dir().join(format!(
+            "touchHLE_test_summary_{}/Some Game.app",
+            std::process::id()
+        ));
+        std::fs::create_dir_all(&dir).unwrap();
+        std::fs::write(
+            dir.join("Info.plist"),
+            r#"<?xml version="1.0" encoding="UTF-8"?>
+<plist version="1.0"><dict>
+<key>CFBundleIdentifier</key><string>com.example.game</string>
+<key>CFBundleVersion</key><string>1.2</string>
+<key>CFBundleDisplayName</key><string></string>
+</dict></plist>"#,
+        )
+        .unwrap();
+
+        let summary = Bundle::summary_from_host_path(BundleData::open_any(&dir).unwrap()).unwrap();
+        assert_eq!(summary.display_name, "Some Game");
+        assert_eq!(summary.version, "1.2");
+        assert_eq!(summary.identifier, "com.example.game");
+        assert_eq!(summary.sandbox_name, "com.example.game_1.2");
+        assert!(summary.icon_png.is_none());
+
+        std::fs::write(dir.join("Info.plist"), "<plist><dict></dict></plist>").unwrap();
+        assert!(Bundle::summary_from_host_path(BundleData::open_any(&dir).unwrap()).is_err());
+
+        std::fs::remove_dir_all(dir.parent().unwrap()).unwrap();
     }
 }
