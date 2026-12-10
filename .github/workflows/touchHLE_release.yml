@@ -183,6 +183,9 @@ jobs:
         CMAKE: ${{ github.workspace }}/vendor/cmake/bin/cmake
         # The Gradle build sets this itself, see `android\app\build.gradle.kts`
         CFLAGS_aarch64_linux_android: -include ${{ github.workspace }}/android/app/jni/ndk_compat.h
+        # `cargo doc` builds SDL 2 for the runner itself. Its sources define
+        # their own `bool`, which GCC rejects now that it defaults to C23.
+        CFLAGS_x86_64_unknown_linux_gnu: -std=gnu17
     # Without the secrets (a fork, or a pull request from one) the build is
     # signed with the runner's temporary debug key instead.
     - name: Set up the signing key
