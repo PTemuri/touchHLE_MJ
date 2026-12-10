@@ -113,6 +113,11 @@ pub const CLASSES: ClassExports = objc_classes! {
     msg_class![env; NSNumber numberWithUnsignedInt:(ptr.to_bits())]
 }
 
++ (id)valueWithNonretainedObject:(id)object {
+    let ptr: ConstVoidPtr = object.cast().cast_const();
+    msg![env; this valueWithPointer:ptr]
+}
+
 + (id)valueWithCGPoint:(CGPoint)value {
     let host_object = Box::new(NSValueHostObject::CGPoint(value));
     let new = env.objc.alloc_object(this, host_object, &mut env.mem);
@@ -158,6 +163,11 @@ pub const CLASSES: ClassExports = objc_classes! {
 // NSCopying implementation
 - (id)copyWithZone:(NSZonePtr)_zone {
     retain(env, this)
+}
+
+- (id)nonretainedObjectValue {
+    let ptr: MutVoidPtr = msg![env; this pointerValue];
+    ptr.cast()
 }
 
 - (MutVoidPtr)pointerValue {

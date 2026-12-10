@@ -43,6 +43,12 @@ const CONTROL_CHARACTERS: [char; 99] = [
     '\u{FFF9}', '\u{FFFA}', '\u{FFFB}',
 ];
 
+fn bmp_characters_matching(predicate: impl Fn(char) -> bool) -> HashSet<unichar> {
+    (0..=unichar::MAX)
+        .filter(|&code_unit| char::from_u32(code_unit.into()).is_some_and(&predicate))
+        .collect()
+}
+
 /// Belongs to _touchHLE_NSCharacterSet
 struct CharacterSetHostObject {
     set: HashSet<unichar>,
@@ -118,6 +124,20 @@ pub const CLASSES: ClassExports = objc_classes! {
     let new: id = msg![env; this alloc];
     env.objc.borrow_mut::<CharacterSetHostObject>(new).set = set;
 
+    autorelease(env, new)
+}
+
++ (id)alphanumericCharacterSet {
+    let new: id = msg![env; this alloc];
+    env.objc.borrow_mut::<CharacterSetHostObject>(new).set =
+        bmp_characters_matching(char::is_alphanumeric);
+    autorelease(env, new)
+}
+
++ (id)letterCharacterSet {
+    let new: id = msg![env; this alloc];
+    env.objc.borrow_mut::<CharacterSetHostObject>(new).set =
+        bmp_characters_matching(char::is_alphabetic);
     autorelease(env, new)
 }
 

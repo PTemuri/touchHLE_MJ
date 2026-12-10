@@ -222,43 +222,69 @@ pub const CLASSES: ClassExports = objc_classes! {
 }
 
 - (bool)scanInt:(MutPtr<i32>)result {
-    skip_characters(env, this);
-
-    let NSScannerHostObject { to_be_skipped, string, len, pos } = std::mem::take(env.objc.borrow_mut::<NSScannerHostObject>(this));
-    let left: id = msg![env; string substringFromIndex:pos];
-    if left == nil {
-        *env.objc.borrow_mut::<NSScannerHostObject>(this) = NSScannerHostObject { to_be_skipped, string, len, pos };
+    let Some(text) = scan_integer_text(env, this) else {
         return false;
-    }
-
-    let st = to_rust_string(env, left);
-    let mut cutoff = st.len();
-    for (i, c) in st.char_indices() {
-        if !c.is_ascii_digit() && c != '+' && c != '-' {
-            cutoff = i;
-            break;
-        }
-    }
-    if cutoff == 0 {
-        log_dbg!("scanInt: no valid int found for '{}'", st);
-        *env.objc.borrow_mut::<NSScannerHostObject>(this) = NSScannerHostObject { to_be_skipped, string, len, pos };
-        return false;
-    }
-
+    };
     if !result.is_null() {
         // TODO: handle over/underflow properly
-        let res = st[..cutoff].parse().unwrap_or(0);
-        log_dbg!("scanInt: from '{}' -> {}", st, res);
-        env.mem.write(result, res);
+        env.mem.write(result, text.parse().unwrap_or(0));
     }
+    true
+}
 
-    *env.objc.borrow_mut::<NSScannerHostObject>(this) = NSScannerHostObject { to_be_skipped, string, len, pos: pos + cutoff as NSUInteger };
+- (bool)scanLongLong:(MutPtr<i64>)result {
+    let Some(text) = scan_integer_text(env, this) else {
+        return false;
+    };
+    if !result.is_null() {
+        // TODO: handle over/underflow properly
+        env.mem.write(result, text.parse().unwrap_or(0));
+    }
     true
 }
 
 @end
 
 };
+
+fn scan_integer_text(env: &mut Environment, this: id) -> Option<String> {
+    skip_characters(env, this);
+
+    let NSScannerHostObject {
+        to_be_skipped,
+        string,
+        len,
+        pos,
+    } = std::mem::take(env.objc.borrow_mut::<NSScannerHostObject>(this));
+    let left: id = msg![env; string substringFromIndex:pos];
+    if left == nil {
+        *env.objc.borrow_mut::<NSScannerHostObject>(this) = NSScannerHostObject {
+            to_be_skipped,
+            string,
+            len,
+            pos,
+        };
+        return None;
+    }
+
+    let st = to_rust_string(env, left);
+    let cutoff = st
+        .char_indices()
+        .find(|&(_, c)| !c.is_ascii_digit() && c != '+' && c != '-')
+        .map_or(st.len(), |(i, _)| i);
+    let new_pos = pos + cutoff as NSUInteger;
+    *env.objc.borrow_mut::<NSScannerHostObject>(this) = NSScannerHostObject {
+        to_be_skipped,
+        string,
+        len,
+        pos: new_pos,
+    };
+    if cutoff == 0 {
+        log_dbg!("No valid integer found for '{}'", st);
+        return None;
+    }
+    Some(st[..cutoff].to_string())
+}
 
 // Helper functions, skips characters from `charactersToBeSkipped` set
 fn skip_characters(env: &mut Environment, scanner: id) {

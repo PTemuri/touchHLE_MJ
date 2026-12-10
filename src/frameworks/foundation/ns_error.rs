@@ -97,6 +97,28 @@ pub const CLASSES: ClassExports = objc_classes! {
     env.objc.borrow::<ErrorHostObject>(this).code
 }
 
+- (id)domain {
+    env.objc.borrow::<ErrorHostObject>(this).domain
+}
+
+- (id)userInfo {
+    env.objc.borrow::<ErrorHostObject>(this).user_info
+}
+
+- (id)description {
+    let &ErrorHostObject{ domain, code, user_info } = env.objc.borrow(this);
+    let domain = ns_string::to_rust_string(env, domain);
+    let user_info_description: id = msg![env; user_info description];
+    let description = if user_info_description == nil {
+        format!("Error Domain={} Code={}", domain, code)
+    } else {
+        let user_info_description = ns_string::to_rust_string(env, user_info_description);
+        format!("Error Domain={} Code={} UserInfo={}", domain, code, user_info_description)
+    };
+    let res = ns_string::from_rust_string(env, description);
+    autorelease(env, res)
+}
+
 @end
 
 };

@@ -162,6 +162,15 @@ pub const CLASSES: ClassExports = objc_classes! {
 // TODO: more init methods, etc
 
 // TODO: accessors
+- (id)mutableCopyWithZone:(NSZonePtr)_zone {
+    let objects: Vec<id> = env.objc.borrow::<SetHostObject>(this).dict.iter_keys().collect();
+    let new: id = msg_class![env; NSMutableSet new];
+    for object in objects {
+        () = msg![env; new addObject:object];
+    }
+    new
+}
+
 - (NSUInteger)count {
     env.objc.borrow_mut::<SetHostObject>(this).dict.count
 }
@@ -246,6 +255,15 @@ pub const CLASSES: ClassExports = objc_classes! {
 }
 
 // TODO: init methods etc
+
+- (id)mutableCopyWithZone:(NSZonePtr)_zone {
+    let objects: Vec<id> = env.objc.borrow::<SetHostObject>(this).dict.iter_keys().collect();
+    let new: id = msg_class![env; NSMutableSet new];
+    for object in objects {
+        () = msg![env; new addObject:object];
+    }
+    new
+}
 
 - (NSUInteger)count {
     env.objc.borrow_mut::<SetHostObject>(this).dict.count

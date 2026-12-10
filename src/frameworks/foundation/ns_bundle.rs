@@ -75,6 +75,10 @@ pub const CLASSES: ClassExports = objc_classes! {
    }
 }
 
++ (id)bundleForClass:(Class)_class {
+    msg![env; this mainBundle]
+}
+
 + (id)preferredLocalizationsFromArray:(id)localizations_array { // NSArray<NSString *> *
     let preferredLocalizations = CFBundleCopyPreferredLocalizationsFromArray(env, localizations_array);
     autorelease(env, preferredLocalizations)

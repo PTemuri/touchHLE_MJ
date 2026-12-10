@@ -1321,6 +1321,29 @@ pub const CLASSES: ClassExports = objc_classes! {
     () = msg![env; this setString:res];
 }
 
+- (NSUInteger)replaceOccurrencesOfString:(id)target
+                              withString:(id)replacement
+                                 options:(NSStringCompareOptions)options
+                                   range:(NSRange)range {
+    let target_string = to_rust_string(env, target);
+    let searched_range = NSRange {
+        location: range.location,
+        length: range.length,
+    };
+    let searched: id = msg![env; this substringWithRange:searched_range];
+    let count = if target_string.is_empty() {
+        0
+    } else {
+        to_rust_string(env, searched).matches(target_string.as_ref()).count()
+    };
+    let replaced: id = msg![env; this stringByReplacingOccurrencesOfString:target
+                                                               withString:replacement
+                                                                  options:options
+                                                                    range:range];
+    () = msg![env; this setString:replaced];
+    count as NSUInteger
+}
+
 @end
 
 // Our private subclass that is the single implementation of NSString for the
@@ -2114,10 +2137,10 @@ fn string_by_replacing_occurrences_inner(
         return autorelease(env, res);
     }
 
-    let case_insensitive = match options {
+    let case_insensitive = match options & !(NSLiteralSearch | NSBackwardsSearch) {
         0 => false, // No options mean literal match
         NSCaseInsensitiveSearch => true,
-        _ => unimplemented!(),
+        _ => unimplemented!("NSStringCompareOptions {:#x}", options),
     };
 
     let mut result: Utf16String = Vec::new();
