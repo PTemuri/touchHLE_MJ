@@ -39,6 +39,11 @@ pub const CLASSES: ClassExports = objc_classes! {
     autorelease(env, new)
 }
 
++ (id)timeZoneWithAbbreviation:(id)abbreviation { // NSString *
+    // TODO: support zone abbreviations
+    msg![env; this timeZoneWithName:abbreviation]
+}
+
 + (id)localTimeZone {
     // According to docs, `localTimeZone` is not cached in contrast to
     // `systemTimeZone`

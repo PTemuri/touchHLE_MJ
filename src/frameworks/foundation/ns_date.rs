@@ -200,6 +200,14 @@ pub const CLASSES: ClassExports = objc_classes! {
     from_rust_ordering(host_object.time_interval.total_cmp(&another_date_host_object.time_interval))
 }
 
+- (bool)isEqualToDate:(id)other { // NSDate *
+    if other == nil {
+        return false;
+    }
+    let time_interval = env.objc.borrow::<NSDateHostObject>(this).time_interval;
+    time_interval == env.objc.borrow::<NSDateHostObject>(other).time_interval
+}
+
 // NSCopying implementation
 - (id)copyWithZone:(NSZonePtr)_zone {
     retain(env, this)
