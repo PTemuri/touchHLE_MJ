@@ -518,6 +518,42 @@ pub struct Fs {
     working_directory: GuestPathBuf,
     home_directory: GuestPathBuf,
 }
+/// The name of an app's sandbox directory. Builds of the same app with
+/// different versions get separate directories.
+pub fn sandbox_name(bundle_id: &str, version: Option<&str>) -> String {
+    let Some(version) = version else {
+        return bundle_id.to_string();
+    };
+    let version: String = version
+        .chars()
+        .map(|c| {
+            if c.is_ascii_alphanumeric() || c == '.' || c == '-' {
+                c
+            } else {
+                '_'
+            }
+        })
+        .collect();
+    format!("{bundle_id}_{version}")
+}
+
+fn copy_dir_all(from: &Path, to: &Path) -> std::io::Result<()> {
+    if !from.is_dir() {
+        return Ok(());
+    }
+    std::fs::create_dir_all(to)?;
+    for entry in std::fs::read_dir(from)? {
+        let entry = entry?;
+        let target = to.join(entry.file_name());
+        if entry.file_type()?.is_dir() {
+            copy_dir_all(&entry.path(), &target)?;
+        } else {
+            std::fs::copy(entry.path(), target)?;
+        }
+    }
+    Ok(())
+}
+
 impl Fs {
     /// Construct a filesystem containing a home directory for the app, its
     /// bundle and documents, and the bundled shared libraries. Returns the new
@@ -529,10 +565,13 @@ impl Fs {
     /// original name without confusing the app. Supposedly Apple does something
     /// similar when executing iOS apps on modern Macs.
     ///
-    /// The `bundle_id` argument should be some value that uniquely identifies
-    /// the app. This will be used to construct the host path for the app's
-    /// sandbox directory, where documents can be stored. A directory will be
-    /// created at that path if it does not already exist.
+    /// The `sandbox_name` argument should be some value that uniquely
+    /// identifies the app. This will be used to construct the host path for
+    /// the app's sandbox directory, where documents can be stored. A directory
+    /// will be created at that path if it does not already exist.
+    ///
+    /// If there is no such directory yet and `legacy_sandbox_name` names one
+    /// that does exist, its documents and library are copied over first.
     ///
     /// `read_only_mode` can be used when the app won't actually be run, just
     /// just inspected (e.g. to retrieve display name and icon), so no user data
@@ -541,10 +580,34 @@ impl Fs {
     pub fn new(
         app_bundle: BundleData,
         bundle_dir_name: String,
-        bundle_id: &str,
+        sandbox_name: &str,
+        legacy_sandbox_name: Option<&str>,
         read_only_mode: bool,
     ) -> (Fs, GuestPathBuf) {
         const FAKE_UUID: &str = "00000000-0000-0000-0000-000000000000";
+
+        if let (false, Some(legacy_sandbox_name)) = (read_only_mode, legacy_sandbox_name) {
+            let sandboxes = paths::user_data_base_path().join(paths::SANDBOX_DIR);
+            let sandbox = sandboxes.join(sandbox_name);
+            let legacy_sandbox = sandboxes.join(legacy_sandbox_name);
+            if !sandbox.exists() && legacy_sandbox.is_dir() {
+                log!(
+                    "Copying app data from {:?} to {:?}",
+                    legacy_sandbox,
+                    sandbox
+                );
+                for dir in ["Documents", "Library"] {
+                    if let Err(e) = copy_dir_all(&legacy_sandbox.join(dir), &sandbox.join(dir)) {
+                        log!(
+                            "Warning: could not copy {:?} from {:?}: {}",
+                            dir,
+                            legacy_sandbox,
+                            e
+                        );
+                    }
+                }
+            }
+        }
 
         let home_directory = APPLICATIONS.join(FAKE_UUID);
         let working_directory = GuestPathBuf::from("/".to_string());
@@ -556,7 +619,7 @@ impl Fs {
             if !read_only_mode {
                 let path = paths::user_data_base_path()
                     .join(paths::SANDBOX_DIR)
-                    .join(bundle_id)
+                    .join(sandbox_name)
                     .join(dir);
                 if dir == "tmp" {
                     // We clean temporary directory for current app at startup.
@@ -587,7 +650,7 @@ impl Fs {
             // directory is expected
             let path = paths::user_data_base_path()
                 .join(paths::SANDBOX_DIR)
-                .join(bundle_id)
+                .join(sandbox_name)
                 .join("Library")
                 .join("Preferences");
             if let Err(e) = std::fs::create_dir_all(&path) {
@@ -597,7 +660,7 @@ impl Fs {
             // TODO: figure out a way to clean caches
             let path = paths::user_data_base_path()
                 .join(paths::SANDBOX_DIR)
-                .join(bundle_id)
+                .join(sandbox_name)
                 .join("Library")
                 .join("Caches");
             if let Err(e) = std::fs::create_dir_all(&path) {
@@ -1304,5 +1367,45 @@ impl Fs {
             },
         );
         Ok(())
+    }
+}
+
+#[cfg(test)]
+mod sandbox_name_tests {
+    use super::{copy_dir_all, sandbox_name};
+
+    #[test]
+    fn test_copy_dir_all() {
+        let base = std::env::temp_dir().join(format!("touchHLE_copy_test_{}", std::process::id()));
+        let from = base.join("from");
+        let to = base.join("to");
+        std::fs::create_dir_all(from.join("Library/Preferences")).unwrap();
+        std::fs::write(from.join("save.dat"), b"abc").unwrap();
+        std::fs::write(from.join("Library/Preferences/app.plist"), b"plist").unwrap();
+
+        copy_dir_all(&from, &to).unwrap();
+        assert_eq!(std::fs::read(to.join("save.dat")).unwrap(), b"abc");
+        assert_eq!(
+            std::fs::read(to.join("Library/Preferences/app.plist")).unwrap(),
+            b"plist"
+        );
+        // A missing source is not an error and creates nothing.
+        copy_dir_all(&base.join("missing"), &base.join("other")).unwrap();
+        assert!(!base.join("other").exists());
+
+        std::fs::remove_dir_all(&base).unwrap();
+    }
+
+    #[test]
+    fn test_sandbox_name() {
+        assert_eq!(sandbox_name("com.example.app", None), "com.example.app");
+        assert_eq!(
+            sandbox_name("com.example.app", Some("16.0.2")),
+            "com.example.app_16.0.2"
+        );
+        assert_eq!(
+            sandbox_name("com.example.app", Some("1.0 (beta/2)")),
+            "com.example.app_1.0__beta_2_"
+        );
     }
 }

@@ -49,7 +49,17 @@ impl Bundle {
         );
         let bundle_id = plist["CFBundleIdentifier"].as_string().unwrap();
 
-        let (fs, guest_path) = Fs::new(bundle_data, bundle_name, bundle_id, read_only_mode);
+        let version = ["CFBundleShortVersionString", "CFBundleVersion"]
+            .iter()
+            .find_map(|&key| plist.get(key)?.as_string());
+        let sandbox_name = crate::fs::sandbox_name(bundle_id, version);
+        let (fs, guest_path) = Fs::new(
+            bundle_data,
+            bundle_name,
+            &sandbox_name,
+            Some(bundle_id),
+            read_only_mode,
+        );
 
         let bundle = Bundle {
             path: guest_path,
