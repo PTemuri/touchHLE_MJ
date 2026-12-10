@@ -13,20 +13,22 @@ All builds are unencrypted. Testing was done with the Android build of this bran
 | 2.0.7 | 3.0 | 4.0 | armv6 | `b882f4ba61b41791f5e4b153c71338a5` | Playable |
 | 12.0.0 | 3.0 | 4.2 | armv6 | `1e44cf3c4f37e2788d23cdb10f70c98b` | Playable |
 | 16.0.2 | 3.0 | 5.0 | armv6 | `9933e2275d0fbf970a4e37e7f1b11519` | Playable |
+| 16.0.3 | 3.0 | 5.1 | armv6 | `22e960b042d2b54ee4c173c947e812c7` | Playable |
 | 17.0.4 | 4.3 | 6.0 | armv7 | `c83e7cc0e5e7cfcdd93ee31a615af93c` | Does not start |
 | 20.0.0 | 4.3 | 6.1 | armv7 | `a43996e5fde2851af1867b5bcab09df4` | Does not start |
 | 21.0.4 | 5.0 | 8.3 | armv7 | `af5bdf67c2465352066c433a1404028c` | Does not start |
 
 What "Playable" covers:
 
-* 2.0, 2.0.2: main menu, player selection, level start, coin collection and scoring.
+* 2.0: main menu, level start, coin collection and scoring.
+* 2.0.2: main menu, the how-to-play screen, a full round with power-ups and the Game Over screen.
 * 2.0.7: main menu, stage select, a full round and the Game Over screen.
 * 12.0.0: first-launch feature screen, main menu, settings bar, store, stage select, several rounds in a row and the Game Over screen. High scores persist between launches.
 * 16.0.2: main menu, stage select with the worlds and stages from the bundled catalog, the how-to-play screen, seven rounds in a row, the Game Over screen with coins, high score and weekly rank, and the store pages. The catalog and the high score persist between launches.
+* 16.0.3: main menu, stage select, the how-to-play screen, a full round and the Game Over screen. It differs from 16.0.2 by an added video-advertising SDK and two purchase dialogs.
 
 Remaining problems:
 
-* 16.0.2: the character picture in the weekly-rank box of the Game Over screen is drawn upside down.
 * 16.0.2: after a crash that interrupted the end of a round, the next three launches crashed at the same point with a message sent to a freed object. It stopped once a round completed, and has not happened again in seventeen rounds, including on a fresh save.
 * 17.0.4, 20.0.0: built with ARC. They stop at the first call to `objc_release`.
 * 21.0.4: stops at the first call to `dispatch_once`.
@@ -37,6 +39,7 @@ Remaining problems:
 * The game runs as if the device were offline. HTTP requests fail with an error and socket connections stay pending, so no network traffic leaves the device.
 * OpenFeint, Facebook, Tapjoy, ShareKit, PlayHaven and Flurry are replaced by fake classes. Leaderboards, achievements, sharing and promotional screens do nothing.
 * 16.0.2 takes its list of worlds, stages and characters from the catalog of OpenFeint's store add-on (`OFXStore`). That add-on is real code in the app and is started when the game initialises OpenFeint. It reads the catalog from `ofx_offline_config.zip` inside the app bundle, so no network is involved. Price lookups through StoreKit fail as they do on an offline device, and nothing can be bought.
+* Each version of an app has its own sandbox directory, named after the bundle identifier and the version (`com.getsetgames.megajump_16.0.2`), so builds installed side by side keep separate saves. If a directory named after the bundle identifier alone exists from an earlier touchHLE, its documents and library are copied into the new directory the first time a version runs.
 * Keychain items are kept in `Library/Keychains/touchHLE_keychain.plist` inside the app's sandbox. OpenFeint stores the keys of its encrypted save files there.
 * The app picker shows each app's version under its name and sorts builds of the same app by version.
 * Tilt control uses the device accelerometer.
@@ -59,6 +62,8 @@ UIKit:
 * `-[UIApplication statusBarFrame]`.
 * `+[UIView setAnimationBeginsFromCurrentState:]`.
 * `-[UILabel setAdjustsFontSizeToFitWidth:]` no longer asserts.
+* `+[UIPasteboard pasteboardWithName:create:]` exists and reports that there is no such pasteboard.
+* `UIApplicationDidChangeStatusBarFrameNotification`, `MPMovieDurationAvailableNotification`.
 * `UIGraphicsBeginImageContext`, `UIGraphicsBeginImageContextWithOptions`, `UIGraphicsGetImageFromCurrentImageContext`, `UIGraphicsEndImageContext`.
 * `UIKeyboardFrameEndUserInfoKey`, `UIWindowLevelNormal`, `UIWindowLevelStatusBar`, `UIWindowLevelAlert`, `UIEdgeInsetsZero`, `UIBackgroundTaskInvalid`, `UIImagePickerControllerOriginalImage`.
 
@@ -86,6 +91,7 @@ Foundation:
 * `-[NSArray arrayByAddingObject:]`, `-[NSArray arrayByAddingObjectsFromArray:]`; `-[NSArray sortedArrayUsingSelector:]` also on mutable arrays.
 * `-[NSData isEqual:]`, `-[NSData hash]`.
 * `-[NSDate isEqualToDate:]`, `+[NSTimeZone timeZoneWithAbbreviation:]`.
+* `-[NSObject self]`, `-[NSDictionary keysSortedByValueUsingSelector:]`, `-[NSProcessInfo globallyUniqueString]`; dates can be archived with `NSKeyedArchiver`.
 * `-[NSNumber objCType]`, `-[NSString longLongValue]`.
 * `-[NSURL path]` for full URLs, `-[NSURL relativePath]`, `-[NSURL standardizedURL]`.
 * `-[NSFileManager setAttributes:ofItemAtPath:error:]`; creating a directory at a nil path returns failure.
@@ -112,7 +118,7 @@ Audio:
 Security and StoreKit:
 
 * The Security framework: `SecItemAdd`, `SecItemCopyMatching`, `SecItemUpdate`, `SecItemDelete`, `SecRandomCopyBytes` and the `kSec…` constants they use.
-* `CCCrypt` for AES in CBC and ECB mode with optional PKCS#7 padding; `CC_SHA1_Init`, `CC_SHA1_Update`, `CC_SHA1_Final`.
+* `CCCrypt` for AES in CBC and ECB mode with optional PKCS#7 padding; `CC_SHA1_Init`, `CC_SHA1_Update`, `CC_SHA1_Final`, `CC_SHA256`.
 * `SKProductsRequest` can be created and started. It reports failure to its delegate.
 
 Objective-C runtime:

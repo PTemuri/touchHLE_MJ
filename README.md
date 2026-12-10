@@ -16,10 +16,11 @@ Current state of each tested Mega Jump version. This table is kept up to date as
 | Version | Minimum iOS | Result | Notes |
 | --- | --- | --- | --- |
 | 2.0 | 3.0 | Playable | Menu, level start, coins and scoring |
-| 2.0.2 | 3.0 | Playable | Menu, player selection, level start, coins and scoring |
+| 2.0.2 | 3.0 | Playable | Menu, full round, Game Over |
 | 2.0.7 | 3.0 | Playable | Menu, stage select, full round, Game Over |
 | 12.0.0 | 3.0 | Playable | Menu, store, settings, stage select, repeated rounds, saved high scores |
-| 16.0.2 | 3.0 | Playable | Menu, stage select, store, repeated rounds, results screen; the weekly-rank picture is drawn upside down |
+| 16.0.2 | 3.0 | Playable | Menu, stage select, store, repeated rounds, results screen |
+| 16.0.3 | 3.0 | Playable | Menu, stage select, full round, results screen |
 | 17.0.4 | 4.3 | Does not start | Needs the ARC runtime, blocks and Grand Central Dispatch (roadmap stage 9) |
 | 20.0.0 | 4.3 | Does not start | Needs the ARC runtime, blocks and Grand Central Dispatch (roadmap stage 9) |
 | 21.0.4 | 5.0 | Does not start | Needs the ARC runtime, blocks and Grand Central Dispatch (roadmap stage 9) |
@@ -27,6 +28,8 @@ Current state of each tested Mega Jump version. This table is kept up to date as
 [dev-docs/mega-jump.md](dev-docs/mega-jump.md) has the tested builds with their checksums, what works in each of them, and the full list of fixes.
 
 [dev-docs/roadmap.md](dev-docs/roadmap.md) is the plan of work for this fork.
+
+The Android build of the newest commit is attached to the [Latest build](https://github.com/PTemuri/touchHLE_MJ/releases/tag/latest-build) pre-release. It contains no game files.
 
 The game runs as if the device were offline. Leaderboards, sharing, the in-app store's purchases and promotional screens do nothing.
 

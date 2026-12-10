@@ -23,7 +23,7 @@ Covers every build up to and including the 16.x series, minor versions included.
 * 16.0.2: a full round through the results screen, then store, settings and repeated rounds.
 * Look for further unencrypted builds of 16.x and earlier, and add each one to the tested table with its checksum.
 * Separate save data per build. Today all builds with the same bundle identifier share one sandbox, so switching versions mixes their saves.
-* Regression runs on every playable build after each change.
+* Regression runs after each change on a reduced set: 2.0.2, 2.0.7, 12.0.0 and one 16.0.x build. 2.0 is close enough to 2.0.2, and 16.0.2 to 16.0.3, to be left out of routine runs.
 * Manual checks on a device: audible sound and tilt control in each build.
 
 Finished when every available build up to 16.x is listed as Playable with a full round, progress saved across launches, no crash in menus reachable offline, and the manual checks done.
