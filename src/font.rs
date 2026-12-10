@@ -207,6 +207,14 @@ impl Font {
         rect.map(|rect| (rect.x_min, rect.y_min, rect.x_max, rect.y_max))
     }
 
+    pub fn capital_height(&self) -> Option<i16> {
+        self.as_face_ref().capital_height()
+    }
+
+    pub fn x_height(&self) -> Option<i16> {
+        self.as_face_ref().x_height()
+    }
+
     pub fn italic_angle(&self) -> Option<f32> {
         self.as_face_ref().italic_angle()
     }

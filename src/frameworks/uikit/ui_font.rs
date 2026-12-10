@@ -9,7 +9,7 @@ use super::ui_graphics::UIGraphicsGetCurrentContext;
 use crate::font::{Font, TextAlignment, WrapMode};
 use crate::frameworks::core_graphics::cg_bitmap_context::CGBitmapContextDrawer;
 use crate::frameworks::core_graphics::{CGFloat, CGPoint, CGRect, CGSize};
-use crate::frameworks::foundation::ns_string::to_rust_string;
+use crate::frameworks::foundation::ns_string::{from_rust_string, to_rust_string};
 use crate::frameworks::foundation::NSInteger;
 use crate::objc::{autorelease, id, msg, objc_classes, ClassExports, HostObject};
 use crate::Environment;
@@ -26,21 +26,29 @@ impl State {
     fn get_font_by_kind(&mut self, font_kind: FontKind) -> &Font {
         self.fonts
             .entry(font_kind)
-            .or_insert_with(|| match font_kind {
-                FontKind::MonoRegular => Font::mono_regular(),
-                FontKind::MonoBold => Font::mono_bold(),
-                FontKind::MonoBoldItalic => Font::mono_bold_italic(),
-                FontKind::MonoItalic => Font::mono_italic(),
-                FontKind::SansRegular => Font::sans_regular(),
-                FontKind::SansBold => Font::sans_bold(),
-                FontKind::SansBoldItalic => Font::sans_bold_italic(),
-                FontKind::SansItalic => Font::sans_italic(),
-                FontKind::SerifRegular => Font::serif_regular(),
-                FontKind::SerifBold => Font::serif_bold(),
-                FontKind::SerifBoldItalic => Font::serif_bold_italic(),
-                FontKind::SerifItalic => Font::serif_italic(),
-            })
+            .or_insert_with(|| load_font(font_kind))
     }
+}
+
+fn load_font(font_kind: FontKind) -> Font {
+    match font_kind {
+        FontKind::MonoRegular => Font::mono_regular(),
+        FontKind::MonoBold => Font::mono_bold(),
+        FontKind::MonoBoldItalic => Font::mono_bold_italic(),
+        FontKind::MonoItalic => Font::mono_italic(),
+        FontKind::SansRegular => Font::sans_regular(),
+        FontKind::SansBold => Font::sans_bold(),
+        FontKind::SansBoldItalic => Font::sans_bold_italic(),
+        FontKind::SansItalic => Font::sans_italic(),
+        FontKind::SerifRegular => Font::serif_regular(),
+        FontKind::SerifBold => Font::serif_bold(),
+        FontKind::SerifBoldItalic => Font::serif_bold_italic(),
+        FontKind::SerifItalic => Font::serif_italic(),
+    }
+}
+
+pub fn load_font_by_name(font_name: &str) -> Font {
+    load_font(get_equivalent_font(font_name).unwrap_or(FontKind::SansRegular))
 }
 
 #[derive(Copy, Clone, PartialEq, Eq, Hash)]
@@ -62,6 +70,7 @@ enum FontKind {
 struct UIFontHostObject {
     size: CGFloat,
     kind: FontKind,
+    name: String,
 }
 impl HostObject for UIFontHostObject {}
 
@@ -113,6 +122,7 @@ pub const CLASSES: ClassExports = objc_classes! {
     let host_object = UIFontHostObject {
         size,
         kind: FontKind::SansRegular,
+        name: "Helvetica".to_string(),
     };
     let new = env.objc.alloc_object(this, Box::new(host_object), &mut env.mem);
     autorelease(env, new)
@@ -121,6 +131,7 @@ pub const CLASSES: ClassExports = objc_classes! {
     let host_object = UIFontHostObject {
         size,
         kind: FontKind::SansBold,
+        name: "Helvetica-Bold".to_string(),
     };
     let new = env.objc.alloc_object(this, Box::new(host_object), &mut env.mem);
     autorelease(env, new)
@@ -129,6 +140,7 @@ pub const CLASSES: ClassExports = objc_classes! {
     let host_object = UIFontHostObject {
         size,
         kind: FontKind::SansItalic,
+        name: "Helvetica-Oblique".to_string(),
     };
     let new = env.objc.alloc_object(this, Box::new(host_object), &mut env.mem);
     autorelease(env, new)
@@ -142,9 +154,20 @@ pub const CLASSES: ClassExports = objc_classes! {
             FontKind::SansRegular
         }),
         size: fontSize,
+        name: font_name,
     };
     let new = env.objc.alloc_object(this, Box::new(host_object), &mut env.mem);
     autorelease(env, new)
+}
+
+- (CGFloat)pointSize {
+    env.objc.borrow::<UIFontHostObject>(this).size
+}
+
+- (id)fontName {
+    let name = env.objc.borrow::<UIFontHostObject>(this).name.clone();
+    let name = from_rust_string(env, name);
+    autorelease(env, name)
 }
 
 - (CGFloat)ascender {

@@ -11,9 +11,12 @@ use super::{CGFloat, CGPoint, CGRect, CGSize};
 use crate::dyld::{export_c_func, FunctionExports};
 use crate::font::Font;
 use crate::frameworks::core_foundation::cf_data::CFDataRef;
+use crate::frameworks::core_foundation::cf_string::CFStringRef;
 use crate::frameworks::core_foundation::{CFRelease, CFRetain, CFTypeRef};
 use crate::frameworks::core_graphics::cg_geometry::CGRectZero;
+use crate::frameworks::foundation::ns_string::to_rust_string;
 use crate::frameworks::foundation::unichar;
+use crate::frameworks::uikit::ui_font::load_font_by_name;
 use crate::mem::{ConstPtr, GuestUSize, MutPtr};
 use crate::objc::{id, msg, msg_class, objc_classes, ClassExports, HostObject};
 use crate::Environment;
@@ -41,6 +44,14 @@ pub const CLASSES: ClassExports = objc_classes! {
 fn CGFontCreateWithDataProvider(env: &mut Environment, provider: CGDataProviderRef) -> CGFontRef {
     let bytes = cg_data_provider::borrow_bytes(env, provider);
     let font = Font::from_vec(bytes.to_vec());
+    let host_obj = Box::new(CGFontHostObject { font });
+    let class = env.objc.get_known_class("_touchHLE_CGFont", &mut env.mem);
+    env.objc.alloc_object(class, host_obj, &mut env.mem)
+}
+
+fn CGFontCreateWithFontName(env: &mut Environment, name: CFStringRef) -> CGFontRef {
+    let name = to_rust_string(env, name);
+    let font = load_font_by_name(&name);
     let host_obj = Box::new(CGFontHostObject { font });
     let class = env.objc.get_known_class("_touchHLE_CGFont", &mut env.mem);
     env.objc.alloc_object(class, host_obj, &mut env.mem)
@@ -88,6 +99,15 @@ fn CGFontGetAscent(env: &mut Environment, font: CGFontRef) -> i32 {
 fn CGFontGetDescent(env: &mut Environment, font: CGFontRef) -> i32 {
     let font = &env.objc.borrow::<CGFontHostObject>(font).font;
     font.descent_unscaled() as i32
+}
+
+fn CGFontGetCapHeight(env: &mut Environment, font: CGFontRef) -> i32 {
+    let font = &env.objc.borrow::<CGFontHostObject>(font).font;
+    font.capital_height().unwrap_or_default().into()
+}
+fn CGFontGetXHeight(env: &mut Environment, font: CGFontRef) -> i32 {
+    let font = &env.objc.borrow::<CGFontHostObject>(font).font;
+    font.x_height().unwrap_or_default().into()
 }
 
 fn CGFontGetLeading(env: &mut Environment, font: CGFontRef) -> i32 {
@@ -186,12 +206,15 @@ fn CGFontGetNumberOfGlyphs(env: &mut Environment, font: CGFontRef) -> GuestUSize
 
 pub const FUNCTIONS: FunctionExports = &[
     export_c_func!(CGFontCreateWithDataProvider(_)),
+    export_c_func!(CGFontCreateWithFontName(_)),
     export_c_func!(CGFontRetain(_)),
     export_c_func!(CGFontRelease(_)),
     export_c_func!(CGFontGetGlyphsForUnichars(_, _, _, _)),
     export_c_func!(CGFontGetUnitsPerEm(_)),
     export_c_func!(CGFontGetAscent(_)),
     export_c_func!(CGFontGetDescent(_)),
+    export_c_func!(CGFontGetCapHeight(_)),
+    export_c_func!(CGFontGetXHeight(_)),
     export_c_func!(CGFontGetLeading(_)),
     export_c_func!(CGFontGetFontBBox(_)),
     export_c_func!(CGFontGetGlyphAdvances(_, _, _, _)),
