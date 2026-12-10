@@ -2,9 +2,7 @@ name: Build touchHLE_MJ
 
 on:
   push:
-    branches: [ "megajump-fixes" ]
-  pull_request:
-    branches: [ "megajump-fixes" ]
+    tags: [ "stage-*" ]
   workflow_dispatch:
 
 env:
@@ -210,7 +208,7 @@ jobs:
       with:
         name: touchHLE_Android_AArch64
         path: touchHLE.apk
-    # One pre-release that always holds the build of the newest push.
+    # One pre-release that always holds the build of the newest stage tag.
     - if: ${{ github.event_name == 'push' }}
       name: Publish pre-release
       env:
@@ -225,14 +223,14 @@ jobs:
           signing="Signed with a temporary key. Android will not install it over an earlier build: uninstall the earlier build first. Uninstalling removes the app's folder, with the games and saves in it, so copy those out before."
         fi
         cat > release-notes.md <<NOTES
-        Automatic build of \`megajump-fixes\` at ${GITHUB_SHA}.
+        Automatic build of \`${GITHUB_REF_NAME}\` at ${GITHUB_SHA}.
 
         Android, 64-bit ARM. No game files are included.
 
         ${signing}
         NOTES
         gh release delete latest-build --repo "$GITHUB_REPOSITORY" --cleanup-tag --yes || true
-        gh release create latest-build "$apk" --repo "$GITHUB_REPOSITORY" --target "$GITHUB_SHA" --prerelease --title "Latest build ($version)" --notes-file release-notes.md
+        gh release create latest-build "$apk" --repo "$GITHUB_REPOSITORY" --target "$GITHUB_SHA" --prerelease --title "Latest build ($GITHUB_REF_NAME, $version)" --notes-file release-notes.md
 
   build-win:
 

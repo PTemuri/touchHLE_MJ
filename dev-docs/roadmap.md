@@ -4,17 +4,17 @@ Planned work for this fork, in the order it is meant to be done. Each stage list
 
 ## 0. Repository pages and continuous builds
 
-Make the pages GitHub shows for this repository describe the fork instead of repeating touchHLE's, and build every push.
+Make the pages GitHub shows for this repository describe the fork instead of repeating touchHLE's, and build each finished stage.
 
 * `CONTRIBUTING.md`: contributions go to [touchHLE](https://github.com/touchHLE/touchHLE). This fork takes only Mega Jump issues and pull requests that cannot go there. Link to touchHLE's own contribution rules instead of copying them.
 * `CODE_OF_CONDUCT.md`: short statement for this fork with a link to touchHLE's.
 * `.github/ISSUE_TEMPLATE`: one Mega Jump bug template (game version, device, touchHLE build, log file); everything else points to touchHLE's issue tracker.
 * Repository description, topics and website link; default branch `megajump-fixes`.
 * Links inside the app (the `touchHLE.org` button, copyright pages) keep pointing at touchHLE, with a line identifying the fork.
-* Run the build workflow for `megajump-fixes` (it only runs for `trunk` today) and attach the Android build of every push as a pre-release.
+* Run the build workflow for `megajump-fixes` (it only runs for `trunk` today) and attach the Android build as a pre-release. A build runs when a `stage-N` tag is pushed at the end of a roadmap stage, or when started by hand from the Actions page; ordinary pushes do not start one.
 * Sign those builds with one stable key kept in repository secrets, so that a new build installs over the previous one without losing the games and saves.
 
-Finished when no page on the repository reads as if this were the touchHLE project itself, and every push produces a build that installs over the previous one.
+Finished when no page on the repository reads as if this were the touchHLE project itself, and every stage tag produces a build that installs over the previous one.
 
 ## 1. Mega Jump up to version 16
 
