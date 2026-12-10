@@ -50,6 +50,17 @@ use classes::{
     class_replaceMethod, objc_getClass, ClassHostObject, FakeClass, UnimplementedClass,
 };
 pub(crate) use messages::objc_msgSend;
+
+pub fn method_for_selector(env: &mut Environment, class: Class, sel: SEL) -> IMP {
+    if env.objc.class_has_host_method(class, sel) {
+        let msg_send = env
+            .dyld
+            .create_proc_address(&mut env.mem, &mut env.cpu, "_objc_msgSend")
+            .unwrap();
+        return IMP::Guest(msg_send);
+    }
+    class_getMethodImplementation(env, class, sel)
+}
 use messages::{objc_msgSendSuper2, objc_msgSend_stret, MsgSendSignature, MsgSendSuperSignature};
 use methods::method_list_t;
 use objects::{objc_object, object_getClass, HostObjectEntry};

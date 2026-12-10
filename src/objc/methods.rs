@@ -204,6 +204,24 @@ impl ObjC {
         }
     }
 
+    pub fn class_has_host_method(&self, class: Class, sel: SEL) -> bool {
+        let mut class = class;
+        loop {
+            let &ClassHostObject {
+                superclass,
+                ref methods,
+                ..
+            } = self.borrow(class);
+            if let Some(imp) = methods.get(&sel) {
+                return matches!(imp, IMP::Host(_));
+            } else if superclass == nil {
+                return false;
+            } else {
+                class = superclass;
+            }
+        }
+    }
+
     /// Variant of `class_has_method` which doesn't account for inheritance.
     pub fn class_has_uninherited_method(&self, class: Class, sel: SEL) -> bool {
         let ClassHostObject { methods, .. } = self.borrow(class);

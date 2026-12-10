@@ -16,13 +16,15 @@
 
 use super::ns_string::{from_rust_string, to_rust_string};
 use super::{NSTimeInterval, NSUInteger};
-use crate::frameworks::foundation::ns_run_loop::{add_perform_request, cancel_perform_requests};
-use crate::frameworks::foundation::ns_thread::detach_new_thread_inner;
+use crate::frameworks::foundation::ns_run_loop::{
+    add_perform_request, cancel_perform_requests, run_loop_for_thread_id,
+};
+use crate::frameworks::foundation::ns_thread::{detach_new_thread_inner, thread_id_for_ns_thread};
 use crate::libc::semaphore::{host_destroy_semaphore, sem_wait};
 use crate::mem::MutVoidPtr;
 use crate::objc::{
-    autorelease, id, msg, msg_class, msg_send, msg_send_no_type_checking, nil, objc_classes,
-    retain, Class, ClassExports, NSZonePtr, ObjC, TrivialHostObject, SEL,
+    autorelease, id, method_for_selector, msg, msg_class, msg_send, msg_send_no_type_checking, nil,
+    objc_classes, retain, Class, ClassExports, NSZonePtr, ObjC, TrivialHostObject, IMP, SEL,
 };
 
 pub const CLASSES: ClassExports = objc_classes! {
@@ -83,6 +85,10 @@ pub const CLASSES: ClassExports = objc_classes! {
 
 + (id)debugDescription {
     msg![env; this description]
+}
+
++ (IMP)instanceMethodForSelector:(SEL)selector {
+    method_for_selector(env, this, selector)
 }
 
 + (id)instanceMethodSignatureForSelector:(SEL)sel {
@@ -252,6 +258,16 @@ forUndefinedKey:(id)key { // NSString*
     env.objc.object_has_method(&env.mem, this, selector)
 }
 
+- (id)methodSignatureForSelector:(SEL)sel {
+    let class = ObjC::read_isa(this, &env.mem);
+    msg![env; class instanceMethodSignatureForSelector:sel]
+}
+
+- (IMP)methodForSelector:(SEL)selector {
+    let class = ObjC::read_isa(this, &env.mem);
+    method_for_selector(env, class, selector)
+}
+
 - (id)performSelector:(SEL)sel {
     assert!(!sel.is_null());
     msg_send_no_type_checking(env, (this, sel))
@@ -278,6 +294,27 @@ forUndefinedKey:(id)key { // NSString*
 - (())performSelector:(SEL)sel withObject:(id)arg afterDelay:(NSTimeInterval)delay {
     let run_loop: id = msg_class![env; NSRunLoop currentRunLoop];
     add_perform_request(env, run_loop, this, sel, arg, Some(delay), false);
+}
+
+- (())performSelector:(SEL)sel
+             onThread:(id)thread
+           withObject:(id)arg
+        waitUntilDone:(bool)wait {
+    let thread_id = thread_id_for_ns_thread(env, thread).unwrap();
+    if wait && thread_id == env.current_thread {
+        if sel.as_str(&env.mem).ends_with(':') {
+            () = msg_send(env, (this, sel, arg));
+        } else {
+            () = msg_send(env, (this, sel));
+        }
+        return;
+    }
+    let run_loop = run_loop_for_thread_id(env, thread_id);
+    let sem = add_perform_request(env, run_loop, this, sel, arg, None, wait);
+    if wait {
+        sem_wait(env, sem);
+        host_destroy_semaphore(env, sem);
+    }
 }
 
 - (())performSelectorOnMainThread:(SEL)sel withObject:(id)arg waitUntilDone:(bool)wait {

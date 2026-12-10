@@ -7,11 +7,12 @@
 
 use super::NSTimeInterval;
 use crate::dyld::HostFunction;
+use crate::environment::ThreadId;
 use crate::frameworks::core_foundation::CFTypeRef;
 use crate::frameworks::foundation::NSUInteger;
 use crate::libc::pthread::thread::{
     pthread_attr_init, pthread_attr_setdetachstate, pthread_attr_setstacksize, pthread_attr_t,
-    pthread_create, pthread_self, pthread_t, PTHREAD_CREATE_DETACHED,
+    pthread_create, pthread_self, pthread_t, thread_id_for_pthread, PTHREAD_CREATE_DETACHED,
 };
 use crate::mem::{guest_size_of, Mem, MutPtr};
 use crate::objc::{
@@ -46,6 +47,15 @@ struct NSThreadHostObject {
     tolerate_type_mismatch: bool,
 }
 impl HostObject for NSThreadHostObject {}
+
+pub(super) fn thread_id_for_ns_thread(env: &mut Environment, ns_thread: id) -> Option<ThreadId> {
+    let pthread = State::get(env)
+        .ns_threads
+        .iter()
+        .find(|&(_pthread, &candidate)| candidate == ns_thread)
+        .map(|(&pthread, _)| pthread)?;
+    thread_id_for_pthread(env, pthread)
+}
 
 pub const CLASSES: ClassExports = objc_classes! {
 
@@ -121,6 +131,11 @@ pub const CLASSES: ClassExports = objc_classes! {
 
 + (bool)isMainThread {
     env.current_thread == 0
+}
+
++ (id)mainThread {
+    assert!(env.current_thread == 0);
+    msg![env; this currentThread]
 }
 
 - (id)initWithTarget:(id)target
