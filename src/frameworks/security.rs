@@ -6,10 +6,13 @@
 //! The Security framework.
 
 use crate::dyld::{export_c_func, ConstantExports, FunctionExports, HostConstant, HostDylib};
-use crate::frameworks::foundation::{ns_array, ns_string};
+use crate::frameworks::foundation::{ns_array, ns_data, ns_string};
+use crate::fs::GuestPathBuf;
 use crate::mem::{ConstVoidPtr, GuestUSize, MutPtr, MutVoidPtr};
-use crate::objc::{id, msg, nil, release, retain};
+use crate::objc::{id, msg, msg_class, nil, release, retain, Class};
 use crate::Environment;
+use plist::Value;
+use std::io::Cursor;
 
 pub const DYLIB: HostDylib = HostDylib {
     path: "/System/Library/Frameworks/Security.framework/Security",
@@ -21,7 +24,8 @@ pub const DYLIB: HostDylib = HostDylib {
 
 #[derive(Default)]
 pub struct State {
-    keychain_items: Vec<id>,
+    /// `NSMutableDictionary*` for each item, once loaded from the file.
+    keychain_items: Option<Vec<id>>,
     random: u64,
 }
 impl State {
@@ -33,6 +37,8 @@ impl State {
 type OSStatus = i32;
 const errSecSuccess: OSStatus = 0;
 const errSecItemNotFound: OSStatus = -25300;
+
+const KEYCHAIN_FILE_NAME: &str = "touchHLE_keychain.plist";
 
 const kSecMatchLimit: &str = "m_Limit";
 const kSecMatchLimitAll: &str = "m_LimitAll";
@@ -74,6 +80,121 @@ const CONSTANTS: ConstantExports = &[
     ("_kSecRandomDefault", HostConstant::NullPtr),
 ];
 
+fn keychain_directory(env: &Environment) -> GuestPathBuf {
+    env.fs.home_directory().join("Library").join("Keychains")
+}
+
+fn value_to_object(env: &mut Environment, value: &Value) -> Option<id> {
+    Some(match value {
+        Value::String(string) => {
+            let string = ns_string::from_rust_string(env, string.clone());
+            crate::objc::autorelease(env, string)
+        }
+        Value::Data(bytes) => {
+            let length = bytes.len() as GuestUSize;
+            let buffer = env.mem.alloc(length);
+            env.mem
+                .bytes_at_mut(buffer.cast(), length)
+                .copy_from_slice(bytes);
+            msg_class![env; NSData dataWithBytesNoCopy:buffer length:length]
+        }
+        Value::Boolean(boolean) => msg_class![env; NSNumber numberWithBool:(*boolean)],
+        Value::Integer(integer) => {
+            let integer = integer.as_signed()?;
+            msg_class![env; NSNumber numberWithLongLong:integer]
+        }
+        _ => return None,
+    })
+}
+
+fn object_to_value(env: &mut Environment, object: id) -> Option<Value> {
+    let class: Class = msg![env; object class];
+    let is_kind_of = |env: &mut Environment, name: &str| {
+        let superclass = env.objc.get_known_class(name, &mut env.mem);
+        env.objc.class_is_subclass_of(class, superclass)
+    };
+    if is_kind_of(env, "NSString") {
+        Some(Value::String(
+            ns_string::to_rust_string(env, object).into_owned(),
+        ))
+    } else if is_kind_of(env, "NSData") {
+        Some(Value::Data(ns_data::to_rust_slice(env, object).to_vec()))
+    } else if is_kind_of(env, "NSNumber") {
+        let integer: i64 = msg![env; object longLongValue];
+        Some(Value::Integer(integer.into()))
+    } else {
+        None
+    }
+}
+
+fn load_items(env: &mut Environment) -> Vec<id> {
+    let path = keychain_directory(env).join(KEYCHAIN_FILE_NAME);
+    let Some(Value::Array(stored_items)) = env
+        .fs
+        .read(&path)
+        .ok()
+        .and_then(|bytes| Value::from_reader(Cursor::new(bytes)).ok())
+    else {
+        return Vec::new();
+    };
+    let mut items = Vec::new();
+    for stored_item in stored_items {
+        let Value::Dictionary(attributes) = stored_item else {
+            continue;
+        };
+        let item: id = msg_class![env; NSMutableDictionary new];
+        for (key, value) in attributes.iter() {
+            let Some(object) = value_to_object(env, value) else {
+                continue;
+            };
+            let key = ns_string::from_rust_string(env, key.clone());
+            () = msg![env; item setObject:object forKey:key];
+            release(env, key);
+        }
+        items.push(item);
+    }
+    items
+}
+
+fn items(env: &mut Environment) -> Vec<id> {
+    if State::get(env).keychain_items.is_none() {
+        let items = load_items(env);
+        State::get(env).keychain_items = Some(items);
+    }
+    State::get(env).keychain_items.clone().unwrap()
+}
+
+fn set_items(env: &mut Environment, items: Vec<id>) {
+    let mut stored_items = Vec::new();
+    for &item in &items {
+        let mut attributes = plist::Dictionary::new();
+        let keys: id = msg![env; item allKeys];
+        let key_count: GuestUSize = msg![env; keys count];
+        for i in 0..key_count {
+            let key: id = msg![env; keys objectAtIndex:i];
+            let object: id = msg![env; item objectForKey:key];
+            let key = ns_string::to_rust_string(env, key).into_owned();
+            if let Some(value) = object_to_value(env, object) {
+                attributes.insert(key, value);
+            } else {
+                log!("Keychain attribute {:?} is not stored", key);
+            }
+        }
+        stored_items.push(Value::Dictionary(attributes));
+    }
+    State::get(env).keychain_items = Some(items);
+
+    let mut bytes = Vec::new();
+    Value::Array(stored_items)
+        .to_writer_binary(&mut bytes)
+        .unwrap();
+    let directory = keychain_directory(env);
+    _ = env.fs.create_dir_all(&directory);
+    if let Err(error) = env.fs.write(directory.join(KEYCHAIN_FILE_NAME), &bytes) {
+        log!("Warning: could not write the keychain file: {:?}", error);
+    }
+}
+
 fn is_search_key(key: &str) -> bool {
     key.starts_with("m_") || key.starts_with("r_") || key.starts_with("v_")
 }
@@ -96,8 +217,7 @@ fn item_matches(env: &mut Environment, item: id, query: id) -> bool {
 }
 
 fn matching_items(env: &mut Environment, query: id) -> Vec<id> {
-    let items = State::get(env).keychain_items.clone();
-    items
+    items(env)
         .into_iter()
         .filter(|&item| item_matches(env, item, query))
         .collect()
@@ -111,7 +231,9 @@ fn query_flag(env: &mut Environment, query: id, key: &'static str) -> bool {
 
 fn SecItemAdd(env: &mut Environment, attributes: id, result: MutPtr<id>) -> OSStatus {
     let item: id = msg![env; attributes mutableCopy];
-    State::get(env).keychain_items.push(item);
+    let mut all_items = items(env);
+    all_items.push(item);
+    set_items(env, all_items);
     if !result.is_null() {
         env.mem.write(result, nil);
     }
@@ -171,6 +293,8 @@ fn SecItemUpdate(env: &mut Environment, query: id, attributes_to_update: id) -> 
     for item in items {
         () = msg![env; item addEntriesFromDictionary:attributes_to_update];
     }
+    let all_items = self::items(env);
+    set_items(env, all_items);
     errSecSuccess
 }
 
@@ -179,9 +303,9 @@ fn SecItemDelete(env: &mut Environment, query: id) -> OSStatus {
     if items.is_empty() {
         return errSecItemNotFound;
     }
-    State::get(env)
-        .keychain_items
-        .retain(|item| !items.contains(item));
+    let mut all_items = self::items(env);
+    all_items.retain(|item| !items.contains(item));
+    set_items(env, all_items);
     for item in items {
         release(env, item);
     }

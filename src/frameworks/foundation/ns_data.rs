@@ -11,7 +11,8 @@ use crate::frameworks::foundation::ns_keyed_unarchiver::decode_current_data;
 use crate::fs::GuestPath;
 use crate::mem::{ConstPtr, ConstVoidPtr, MutPtr, MutVoidPtr, Ptr};
 use crate::objc::{
-    autorelease, id, msg, nil, objc_classes, release, retain, ClassExports, HostObject, NSZonePtr,
+    autorelease, id, msg, nil, objc_classes, release, retain, Class, ClassExports, HostObject,
+    NSZonePtr,
 };
 use crate::{msg_class, Environment};
 
@@ -223,6 +224,27 @@ pub const CLASSES: ClassExports = objc_classes! {
     let a = to_rust_slice(env, this).to_owned();
     let b = to_rust_slice(env, other);
     a == b
+}
+
+- (bool)isEqual:(id)other {
+    if this == other {
+        return true;
+    }
+    let class: Class = msg_class![env; NSData class];
+    if other == nil || !msg![env; other isKindOfClass:class] {
+        return false;
+    }
+    msg![env; this isEqualToData:other]
+}
+
+- (NSUInteger)hash {
+    let bytes = to_rust_slice(env, this);
+    let prefix = &bytes[..bytes.len().min(80)];
+    prefix
+        .iter()
+        .fold(bytes.len() as NSUInteger, |hash, &byte| {
+            hash.wrapping_mul(31).wrapping_add(byte.into())
+        })
 }
 
 - (())getBytes:(MutPtr<u8>)buffer length:(NSUInteger)length {
