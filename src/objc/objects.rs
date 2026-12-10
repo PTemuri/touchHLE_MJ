@@ -150,7 +150,7 @@ impl<T: HostObject> AnyHostObject for T {
 pub struct TrivialHostObject;
 impl HostObject for TrivialHostObject {}
 
-/// See [ObjC::enable_zombies].
+/// See [super::ObjC::enable_zombies].
 #[derive(Default)]
 pub(super) struct Zombies {
     classes: HashMap<id, String>,
