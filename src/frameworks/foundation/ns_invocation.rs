@@ -34,6 +34,24 @@ struct NSInvocationHostObject {
 }
 impl HostObject for NSInvocationHostObject {}
 
+macro_rules! with_argument_type {
+    ($arg_type:expr, $with:ident) => {
+        match $arg_type {
+            "c" | "C" | "B" => $with!(u8),
+            "s" | "S" => $with!(u16),
+            "i" | "I" | "l" | "L" => $with!(u32),
+            "q" | "Q" => $with!(u64),
+            "f" => $with!(f32),
+            "d" => $with!(f64),
+            "@" | "#" => $with!(id),
+            ":" => $with!(ConstPtr<u8>),
+            "*" => $with!(MutPtr<u8>),
+            pointer if pointer.starts_with('^') => $with!(MutVoidPtr),
+            other => unimplemented!("unhandled argument type {other}"),
+        }
+    };
+}
+
 pub const CLASSES: ClassExports = objc_classes! {
 
 (env, this, _cmd);
@@ -136,32 +154,17 @@ pub const CLASSES: ClassExports = objc_classes! {
 
     let argument_types: &Vec<String> = env.objc.borrow::<NSInvocationHostObject>(this).argument_types.as_ref();
     let arg_type = argument_types.get(idx as usize).unwrap();
-    let new: MutVoidPtr = match arg_type.as_str() {
-        "f" => {
-            let arg_loc: MutPtr<f32> = arg_loc.cast();
+    if arg_type == "@" || arg_type == "*" {
+        assert!(!arguments_retained); // TODO
+    }
+    macro_rules! copy_argument {
+        ($type:ty) => {{
+            let arg_loc: MutPtr<$type> = arg_loc.cast();
             let arg = env.mem.read(arg_loc);
             env.mem.alloc_and_write(arg).cast()
-        }
-        "@" => {
-            assert!(!arguments_retained); // TODO
-            let arg_loc: MutPtr<id> = arg_loc.cast();
-            let arg = env.mem.read(arg_loc);
-            env.mem.alloc_and_write(arg).cast()
-        }
-        "*" => {
-            assert!(!arguments_retained); // TODO
-            let arg_loc: MutPtr<MutPtr<u8>> = arg_loc.cast();
-            let arg = env.mem.read(arg_loc);
-            env.mem.alloc_and_write(arg).cast()
-        }
-        // pointer cases
-        _ if arg_type.starts_with('^') => {
-            let arg_loc: MutPtr<MutVoidPtr> = arg_loc.cast();
-            let arg = env.mem.read(arg_loc);
-            env.mem.alloc_and_write(arg).cast()
-        }
-        _ => unimplemented!("unhandled argument type {arg_type}"),
-    };
+        }};
+    }
+    let new: MutVoidPtr = with_argument_type!(arg_type.as_str(), copy_argument);
 
     env.objc.borrow_mut::<NSInvocationHostObject>(this).arguments[idx as usize] = Some(new);
 }
@@ -187,18 +190,13 @@ pub const CLASSES: ClassExports = objc_classes! {
     // TODO: cross check against frame length from NSMethodSignature
     let mut reg_count = 0;
     let argument_types: &Vec<String> = env.objc.borrow::<NSInvocationHostObject>(this).argument_types.as_ref();
+    macro_rules! reg_count {
+        ($type:ty) => {
+            <$type as GuestArg>::REG_COUNT
+        };
+    }
     for arg_type in argument_types.iter() {
-        // TODO: refactor and simplify
-        reg_count += match arg_type.as_str() {
-            "@" => <id as GuestArg>::REG_COUNT,
-            ":" => <SEL as GuestArg>::REG_COUNT,
-            "f" => <f32 as GuestArg>::REG_COUNT,
-            "c" => <u8 as GuestArg>::REG_COUNT,
-            "*" => <MutPtr<u8> as GuestArg>::REG_COUNT,
-            // pointer cases
-            _ if arg_type.starts_with('^') => <MutVoidPtr as GuestArg>::REG_COUNT,
-            _ => unimplemented!("reg_count for {arg_type}")
-        }
+        reg_count += with_argument_type!(arg_type.as_str(), reg_count);
     }
     let regs = env.cpu.regs_mut();
     let old_sp = extend_stack_for_args(
@@ -227,42 +225,15 @@ pub const CLASSES: ClassExports = objc_classes! {
             continue;
         }
         let arg_slot = arguments[i].unwrap();
-        let arg_type = argument_types[i].as_str();
-        // TODO: refactor and simplify
-        match arg_type {
-            "@" => {
-                let arg: ConstPtr<id> = arg_slot.cast().cast_const();
+        macro_rules! write_argument {
+            ($type:ty) => {{
+                let arg: ConstPtr<$type> = arg_slot.cast().cast_const();
                 let arg_val = env.mem.read(arg);
                 let regs = env.cpu.regs_mut();
-                write_next_arg::<id>(&mut reg_offset, regs, &mut env.mem, arg_val);
-            },
-            "f" => {
-                let arg: ConstPtr<f32> = arg_slot.cast().cast_const();
-                let arg_val = env.mem.read(arg);
-                let regs = env.cpu.regs_mut();
-                write_next_arg::<f32>(&mut reg_offset, regs, &mut env.mem, arg_val);
-            },
-            "c" => {
-                let arg: ConstPtr<u8> = arg_slot.cast().cast_const();
-                let arg_val = env.mem.read(arg);
-                let regs = env.cpu.regs_mut();
-                write_next_arg::<u8>(&mut reg_offset, regs, &mut env.mem, arg_val);
-            }
-            "*" => {
-                let arg: ConstPtr<MutPtr<u8>> = arg_slot.cast().cast_const();
-                let arg_val = env.mem.read(arg);
-                let regs = env.cpu.regs_mut();
-                write_next_arg::<MutPtr<u8>>(&mut reg_offset, regs, &mut env.mem, arg_val);
-            }
-            // pointer cases
-            _ if arg_type.starts_with('^') => {
-                let arg: ConstPtr<MutVoidPtr> = arg_slot.cast().cast_const();
-                let arg_val = env.mem.read(arg);
-                let regs = env.cpu.regs_mut();
-                write_next_arg::<MutVoidPtr>(&mut reg_offset, regs, &mut env.mem, arg_val);
-            }
-            _ => unimplemented!("write_next_arg for {arg_type}")
+                write_next_arg::<$type>(&mut reg_offset, regs, &mut env.mem, arg_val);
+            }};
         }
+        with_argument_type!(argument_types[i].as_str(), write_argument);
     }
 
     // actual invocation

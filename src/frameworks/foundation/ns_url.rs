@@ -34,6 +34,44 @@ enum NSURLHostObject {
 }
 impl HostObject for NSURLHostObject {}
 
+fn url_path(url: &str) -> &str {
+    let end = url.find(['?', '#']).unwrap_or(url.len());
+    let url = &url[..end];
+    let Some(scheme_end) = url.find(':') else {
+        return url;
+    };
+    if url[..scheme_end].contains('/') {
+        return url;
+    }
+    let rest = &url[scheme_end + 1..];
+    match rest.strip_prefix("//") {
+        Some(authority_and_path) => authority_and_path
+            .find('/')
+            .map_or("", |path_start| &authority_and_path[path_start..]),
+        None => rest,
+    }
+}
+
+fn percent_decode(string: &str) -> String {
+    let bytes = string.as_bytes();
+    let mut decoded = Vec::with_capacity(bytes.len());
+    let mut i = 0;
+    while i < bytes.len() {
+        let escaped = (bytes[i] == b'%')
+            .then(|| string.get(i + 1..i + 3))
+            .flatten()
+            .and_then(|hex| u8::from_str_radix(hex, 16).ok());
+        if let Some(byte) = escaped {
+            decoded.push(byte);
+            i += 3;
+        } else {
+            decoded.push(bytes[i]);
+            i += 1;
+        }
+    }
+    String::from_utf8_lossy(&decoded).into_owned()
+}
+
 pub const CLASSES: ClassExports = objc_classes! {
 
 (env, this, _cmd);
@@ -131,13 +169,18 @@ pub const CLASSES: ClassExports = objc_classes! {
     match *env.objc.borrow(this) {
         NSURLHostObject::FileURL { ns_string, .. } => ns_string,
         NSURLHostObject::OtherURL { ns_string } => {
-            // TODO: Support full URLs, not only ones that are just a path.
-            // FIXME: This should do unescaping.
             // TODO: Avoid copy.
-            assert!(to_rust_string(env, ns_string).starts_with('/'));
-            ns_string
+            let url = to_rust_string(env, ns_string);
+            let path = percent_decode(url_path(&url));
+            let path = from_rust_string(env, path);
+            autorelease(env, path)
         },
     }
+}
+
+- (id)relativePath {
+    // FIXME: don't assume URL is already absolute
+    msg![env; this path]
 }
 
 - (id)absoluteString {
@@ -150,6 +193,11 @@ pub const CLASSES: ClassExports = objc_classes! {
             ns_string
         },
     }
+}
+
+- (id)standardizedURL {
+    // TODO: resolve "." and ".." path components
+    this
 }
 
 - (id)absoluteURL {
@@ -218,5 +266,20 @@ pub fn to_rust_path(env: &mut Environment, url: id) -> Cow<'static, GuestPath> {
     match to_rust_string(env, path_string) {
         Cow::Borrowed(path) => Cow::Borrowed(path.as_ref()),
         Cow::Owned(path_buf) => Cow::Owned(path_buf.into()),
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::{percent_decode, url_path};
+
+    #[test]
+    fn test_url_path() {
+        assert_eq!(url_path("/a/b"), "/a/b");
+        assert_eq!(url_path("a/b:c"), "a/b:c");
+        assert_eq!(url_path("http://example.com"), "");
+        assert_eq!(url_path("http://example.com:80/a/b?c=/d#e"), "/a/b");
+        assert_eq!(url_path("mailto:someone"), "someone");
+        assert_eq!(percent_decode("/a%20b%2Fc%"), "/a b/c%");
     }
 }

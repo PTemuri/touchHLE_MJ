@@ -246,6 +246,9 @@ pub const CLASSES: ClassExports = objc_classes! {
                         error:(MutPtr<id>)error { // NSError**
     assert_eq!(attributes, nil); // TODO
 
+    if path == nil {
+        return false;
+    }
     let path_str = ns_string::to_rust_string(env, path); // TODO: avoid copy
     let res = if with_intermediates {
         env.fs.create_dir_all(GuestPath::new(&path_str))
@@ -410,6 +413,19 @@ pub const CLASSES: ClassExports = objc_classes! {
     let guest_path = GuestPath::new(&path);
 
     file_attributes_common(env, guest_path)
+}
+
+- (bool)setAttributes:(id)attributes // NSDictionary *
+         ofItemAtPath:(id)path // NSString *
+                error:(MutPtr<id>)error { // NSError **
+    log!(
+        "TODO: [(NSFileManager*){:?} setAttributes:{:?} ofItemAtPath:{:?} error:{:?}] -> true",
+        this,
+        attributes,
+        path,
+        error
+    );
+    true
 }
 
 - (id)attributesOfFileSystemForPath:(id)_path

@@ -5,7 +5,7 @@
  */
 //! The `NSValue` class cluster, including `NSNumber`.
 
-use super::ns_string::{from_rust_ordering, from_rust_string};
+use super::ns_string::{self, from_rust_ordering, from_rust_string};
 use super::{
     _nib_archive_decoder, ns_keyed_unarchiver, NSComparisonResult, NSOrderedSame, NSUInteger,
 };
@@ -16,7 +16,7 @@ use crate::frameworks::core_foundation::cf_number::{
 use crate::frameworks::core_graphics::{CGPoint, CGRect, CGSize};
 use crate::frameworks::foundation::ns_keyed_archiver::get_value_to_encode_for_current_key;
 use crate::frameworks::foundation::NSInteger;
-use crate::mem::{ConstVoidPtr, MutVoidPtr};
+use crate::mem::{ConstPtr, ConstVoidPtr, MutVoidPtr};
 use crate::objc::{
     autorelease, id, msg, msg_class, nil, objc_classes, release, retain, Class, ClassExports,
     HostObject, NSZonePtr,
@@ -386,6 +386,22 @@ pub const CLASSES: ClassExports = objc_classes! {
 - (id)initWithChar:(i8)value {
     *env.objc.borrow_mut(this) = NSNumberHostObject::Char(value);
     this
+}
+
+- (ConstPtr<u8>)objCType {
+    let encoding = match env.objc.borrow(this) {
+        NSNumberHostObject::Bool(_) | NSNumberHostObject::Char(_) => "c",
+        NSNumberHostObject::Short(_) => "s",
+        NSNumberHostObject::UnsignedShort(_) => "S",
+        NSNumberHostObject::Int(_) => "i",
+        NSNumberHostObject::UnsignedInt(_) => "I",
+        NSNumberHostObject::LongLong(_) => "q",
+        NSNumberHostObject::UnsignedLongLong(_) => "Q",
+        NSNumberHostObject::Float(_) => "f",
+        NSNumberHostObject::Double(_) => "d",
+    };
+    let encoding = ns_string::get_static_str(env, encoding);
+    msg![env; encoding UTF8String]
 }
 
 - (bool)boolValue {

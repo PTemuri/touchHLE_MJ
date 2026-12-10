@@ -169,6 +169,17 @@ pub const CLASSES: ClassExports = objc_classes! {
     idx != NSNotFound as NSUInteger
 }
 
+- (id)arrayByAddingObject:(id)object {
+    let new: id = msg![env; this mutableCopy];
+    () = msg![env; new addObject:object];
+    autorelease(env, new)
+}
+- (id)arrayByAddingObjectsFromArray:(id)other { // NSArray*
+    let new: id = msg![env; this mutableCopy];
+    () = msg![env; new addObjectsFromArray:other];
+    autorelease(env, new)
+}
+
 - (id)firstObject {
     let size: NSUInteger = msg![env; this count];
     if size == 0 {
@@ -203,6 +214,12 @@ pub const CLASSES: ClassExports = objc_classes! {
     let res_imm = msg![env; res copy];
     release(env, res);
     autorelease(env, res_imm)
+}
+
+- (id)sortedArrayUsingSelector:(SEL)comparator {
+    let new = msg![env; this mutableCopy];
+    () = msg![env; new sortUsingSelector:comparator];
+    autorelease(env, new)
 }
 
 - (id)sortedArrayUsingFunction:(GuestFunction)comparator
@@ -461,11 +478,6 @@ pub const CLASSES: ClassExports = objc_classes! {
     autorelease(env, res)
 }
 
-- (id)sortedArrayUsingSelector:(SEL)comparator {
-    let new = msg![env; this mutableCopy];
-    () = msg![env; new sortUsingSelector:comparator];
-    autorelease(env, new)
-}
 
 @end
 
