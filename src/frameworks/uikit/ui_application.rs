@@ -580,6 +580,10 @@ pub const CONSTANTS: ConstantExports = &[
         HostConstant::NSString(UIApplicationWillResignActiveNotification),
     ),
     (
+        "_UIApplicationDidChangeStatusBarFrameNotification",
+        HostConstant::NSString("UIApplicationDidChangeStatusBarFrameNotification"),
+    ),
+    (
         "_UIApplicationWillTerminateNotification",
         HostConstant::NSString(UIApplicationWillTerminateNotification),
     ),

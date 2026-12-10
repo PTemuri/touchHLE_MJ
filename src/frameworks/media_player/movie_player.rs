@@ -62,6 +62,10 @@ pub const CONSTANTS: ConstantExports = &[
         HostConstant::NSString("MPMoviePlayerPlaybackStateDidChangeNotification"),
     ),
     (
+        "_MPMovieDurationAvailableNotification",
+        HostConstant::NSString("MPMovieDurationAvailableNotification"),
+    ),
+    (
         "_MPMoviePlayerPlaybackDidFinishNotification",
         HostConstant::NSString(MPMoviePlayerPlaybackDidFinishNotification),
     ),
