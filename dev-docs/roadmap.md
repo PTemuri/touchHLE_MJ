@@ -32,10 +32,10 @@ Finished when every available build up to 16.x is listed as Playable with a full
 
 Every later stage needs regression runs across all playable builds. Today a run is scripted taps and someone reading screenshots.
 
-* Input recording and replay: touch, accelerometer, timing and random seed.
-* A command that replays a recording unattended and reports whether it reached the expected end, with frame times.
+* Input recording and replay: touch and accelerometer, timed by frame number.
+* A command that replays a recording unattended and reports whether it ran to its end without a crash, with frame times.
 * One recorded round per playable build, kept with the tests.
-* A debugging mode that keeps freed Objective-C objects as zombies and reports any message sent to them, with the history of the object.
+* A debugging mode that keeps freed Objective-C objects as zombies and reports any message sent to them.
 
 Finished when the regression run for all playable builds is one command with a pass or fail result. See [replays.md](replays.md).
 
@@ -63,6 +63,8 @@ Finished when two devices on the same network see each other's scores in the gam
 ## 5. Performance and sanitizing
 
 * Frame time and CPU profiling on the device for each playable build, using the recorded rounds as benchmarks.
+* Reproducible replays: record the random seed and the clock along with the input, so that a replay plays the same round every time and frame times can be compared between builds.
+* Allocation and release history in the freed-object report of `--zombie-objects`.
 * Sanitizer builds of the host code and fuzzing of the file parsers (Mach-O, plist, zip, images, audio).
 * Optimise what profiling shows.
 
