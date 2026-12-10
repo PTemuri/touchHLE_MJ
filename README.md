@@ -11,12 +11,18 @@ Everything that makes this possible is touchHLE. If you are looking for the emul
 
 ## Status
 
-| Mega Jump version | Result |
-| --- | --- |
-| 2.0, 2.0.2, 2.0.7 | Playable |
-| 12.0.0 | Playable |
-| 16.0.2 | Main menu only |
-| 17.0.4 and later | Does not start |
+Current state of each tested Mega Jump version. This table is kept up to date as work continues.
+
+| Version | Minimum iOS | Result | Notes |
+| --- | --- | --- | --- |
+| 2.0 | 3.0 | Playable | Menu, level start, coins and scoring |
+| 2.0.2 | 3.0 | Playable | Menu, player selection, level start, coins and scoring |
+| 2.0.7 | 3.0 | Playable | Menu, stage select, full round, Game Over |
+| 12.0.0 | 3.0 | Playable | Menu, store, settings, stage select, repeated rounds, saved high scores |
+| 16.0.2 | 3.0 | Main menu only | Stage select loads but draws no sprites |
+| 17.0.4 | 4.3 | Does not start | Needs the ARC runtime, blocks and Grand Central Dispatch |
+| 20.0.0 | 4.3 | Does not start | Needs the ARC runtime, blocks and Grand Central Dispatch |
+| 21.0.4 | 5.0 | Does not start | Needs the ARC runtime, blocks and Grand Central Dispatch |
 
 [dev-docs/mega-jump.md](dev-docs/mega-jump.md) has the tested builds with their checksums, what works in each of them, and the full list of fixes.
 
@@ -72,3 +78,7 @@ We stand on the shoulders of giants. Thank you to:
 * Many friends who took an interest in the project and gave suggestions and encouragement.
 * Developers of early iOS apps. What treasures you created!
 * Apple, and NeXT before them, for creating such fantastic platforms.
+
+# Thanks to touchHLE
+
+This fork exists only because of touchHLE. Thank you to [hikari\_no\_yume](https://hikari.noyu.me/), who created the project, to [ciciplusplus](https://github.com/ciciplusplus) and to [everyone who has contributed to touchHLE](https://github.com/touchHLE/touchHLE/graphs/contributors) for years of careful work on the emulator this fork builds on.
