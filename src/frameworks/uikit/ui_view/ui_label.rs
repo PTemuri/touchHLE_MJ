@@ -160,7 +160,7 @@ pub const CLASSES: ClassExports = objc_classes! {
     false // default value
 }
 - (())setAdjustsFontSizeToFitWidth:(bool)adjusts {
-    assert!(!adjusts); // TODO
+    todo_objc_setter!(this, adjusts);
 }
 
 - (())setMinimumFontSize:(CGFloat)size {

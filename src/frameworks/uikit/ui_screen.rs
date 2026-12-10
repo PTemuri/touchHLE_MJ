@@ -5,6 +5,7 @@
  */
 //! `UIScreen`.
 
+use crate::dyld::{ConstantExports, HostConstant};
 use crate::frameworks::core_graphics::{CGFloat, CGPoint, CGRect, CGSize};
 use crate::objc::{id, msg, msg_class, objc_classes, ClassExports, TrivialHostObject};
 
@@ -12,6 +13,25 @@ use crate::objc::{id, msg, msg_class, objc_classes, ClassExports, TrivialHostObj
 pub struct State {
     main_screen: Option<id>,
 }
+
+pub const UIScreenDidConnectNotification: &str = "UIScreenDidConnectNotification";
+pub const UIScreenDidDisconnectNotification: &str = "UIScreenDidDisconnectNotification";
+pub const UIScreenModeDidChangeNotification: &str = "UIScreenModeDidChangeNotification";
+
+pub const CONSTANTS: ConstantExports = &[
+    (
+        "_UIScreenDidConnectNotification",
+        HostConstant::NSString(UIScreenDidConnectNotification),
+    ),
+    (
+        "_UIScreenDidDisconnectNotification",
+        HostConstant::NSString(UIScreenDidDisconnectNotification),
+    ),
+    (
+        "_UIScreenModeDidChangeNotification",
+        HostConstant::NSString(UIScreenModeDidChangeNotification),
+    ),
+];
 
 pub const CLASSES: ClassExports = objc_classes! {
 

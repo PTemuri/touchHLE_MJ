@@ -34,7 +34,94 @@ enum PixelStore {
 
 const PNG_MAGIC_NUMBER: [u8; 8] = [137, 80, 78, 71, 13, 10, 26, 10];
 
+const PNG_BIT_DEPTH: u8 = 8;
+const PNG_COLOR_TYPE_RGBA: u8 = 6;
+const PNG_FILTER_NONE: u8 = 0;
+const ZLIB_HEADER_NO_COMPRESSION: [u8; 2] = [0x78, 0x01];
+const DEFLATE_STORED_BLOCK_MAX_LEN: usize = 0xFFFF;
+
+fn crc32(bytes: &[u8]) -> u32 {
+    const REVERSED_POLYNOMIAL: u32 = 0xEDB88320;
+    let mut crc = !0u32;
+    for &byte in bytes {
+        crc ^= byte as u32;
+        for _ in 0..8 {
+            crc = if crc & 1 != 0 {
+                (crc >> 1) ^ REVERSED_POLYNOMIAL
+            } else {
+                crc >> 1
+            };
+        }
+    }
+    !crc
+}
+
+fn adler32(bytes: &[u8]) -> u32 {
+    const MODULUS: u32 = 65521;
+    let (mut a, mut b) = (1u32, 0u32);
+    for &byte in bytes {
+        a = (a + byte as u32) % MODULUS;
+        b = (b + a) % MODULUS;
+    }
+    (b << 16) | a
+}
+
+fn push_png_chunk(png: &mut Vec<u8>, chunk_type: &[u8; 4], data: &[u8]) {
+    png.extend_from_slice(&(data.len() as u32).to_be_bytes());
+    let checksummed_start = png.len();
+    png.extend_from_slice(chunk_type);
+    png.extend_from_slice(data);
+    let crc = crc32(&png[checksummed_start..]);
+    png.extend_from_slice(&crc.to_be_bytes());
+}
+
+fn unpremultiply(channel: u8, alpha: u8) -> u8 {
+    if alpha == 0 {
+        return 0;
+    }
+    let (channel, alpha) = (channel as u32, alpha as u32);
+    ((channel * 255 + alpha / 2) / alpha).min(255) as u8
+}
+
 impl Image {
+    pub fn to_png(&self) -> Vec<u8> {
+        let (width, height) = self.dimensions;
+        assert!(width != 0 && height != 0);
+        let row_len = width as usize * 4;
+
+        let mut scanlines = Vec::with_capacity((row_len + 1) * height as usize);
+        for row in self.pixels().chunks_exact(row_len) {
+            scanlines.push(PNG_FILTER_NONE);
+            for &[red, green, blue, alpha] in row.as_chunks::<4>().0 {
+                scanlines.extend([red, green, blue].map(|c| unpremultiply(c, alpha)));
+                scanlines.push(alpha);
+            }
+        }
+
+        let mut zlib_stream = ZLIB_HEADER_NO_COMPRESSION.to_vec();
+        let mut blocks = scanlines.chunks(DEFLATE_STORED_BLOCK_MAX_LEN).peekable();
+        while let Some(block) = blocks.next() {
+            let is_final_block = blocks.peek().is_none();
+            let len = block.len() as u16;
+            zlib_stream.push(is_final_block as u8);
+            zlib_stream.extend_from_slice(&len.to_le_bytes());
+            zlib_stream.extend_from_slice(&(!len).to_le_bytes());
+            zlib_stream.extend_from_slice(block);
+        }
+        zlib_stream.extend_from_slice(&adler32(&scanlines).to_be_bytes());
+
+        let mut header = Vec::new();
+        header.extend_from_slice(&width.to_be_bytes());
+        header.extend_from_slice(&height.to_be_bytes());
+        header.extend_from_slice(&[PNG_BIT_DEPTH, PNG_COLOR_TYPE_RGBA, 0, 0, 0]);
+
+        let mut png = PNG_MAGIC_NUMBER.to_vec();
+        push_png_chunk(&mut png, b"IHDR", &header);
+        push_png_chunk(&mut png, b"IDAT", &zlib_stream);
+        push_png_chunk(&mut png, b"IEND", &[]);
+        png
+    }
+
     pub fn from_bytes(bytes: &[u8]) -> Result<Image, String> {
         let len: c_int = bytes.len().try_into().unwrap();
 

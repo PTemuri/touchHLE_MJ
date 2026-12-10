@@ -5,6 +5,7 @@
  */
 //! `UIImage`.
 
+use crate::dyld::{export_c_func, FunctionExports};
 use crate::frameworks::core_graphics::cg_context::CGContextDrawImage;
 use crate::frameworks::core_graphics::cg_image::{
     self, CGImageGetHeight, CGImageGetWidth, CGImageRef, CGImageRelease, CGImageRetain,
@@ -15,6 +16,7 @@ use crate::frameworks::foundation::{ns_data, ns_string, NSInteger};
 use crate::frameworks::uikit::ui_graphics::UIGraphicsGetCurrentContext;
 use crate::fs::GuestPath;
 use crate::image::Image;
+use crate::mem::GuestUSize;
 use crate::objc::{
     autorelease, id, msg, msg_class, nil, objc_classes, release, retain, ClassExports, HostObject,
     NSZonePtr,
@@ -217,3 +219,19 @@ pub const CLASSES: ClassExports = objc_classes! {
 @end
 
 };
+
+fn UIImagePNGRepresentation(env: &mut Environment, image: id) -> id {
+    if image == nil {
+        return nil;
+    }
+    let cg_image = env.objc.borrow::<UIImageHostObject>(image).cg_image;
+    let png = cg_image::borrow_image(&env.objc, cg_image).to_png();
+    let length: GuestUSize = png.len().try_into().unwrap();
+    let bytes = env.mem.alloc(length);
+    env.mem
+        .bytes_at_mut(bytes.cast(), length)
+        .copy_from_slice(&png);
+    msg_class![env; NSData dataWithBytesNoCopy:bytes length:length]
+}
+
+pub const FUNCTIONS: FunctionExports = &[export_c_func!(UIImagePNGRepresentation(_))];
