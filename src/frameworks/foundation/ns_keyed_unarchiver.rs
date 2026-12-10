@@ -288,6 +288,9 @@ fn unarchive_key(env: &mut Environment, unarchiver: id, key: Uid) -> id {
     let objects = host_obj.plist["$objects"].as_array().unwrap();
 
     let item = &objects[key.get() as usize];
+    if key.get() == 0 && item.as_string() == Some("$null") {
+        return nil;
+    }
     let new_object = match item {
         // The most general kind of item: a dictionary that contains the info
         // needed to invoke `initWithCoder:` on a class implementing NSCoding.
