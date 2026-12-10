@@ -21,7 +21,7 @@ use crate::frameworks::foundation::ns_run_loop::{
 };
 use crate::frameworks::foundation::ns_thread::{detach_new_thread_inner, thread_id_for_ns_thread};
 use crate::libc::semaphore::{host_destroy_semaphore, sem_wait};
-use crate::mem::MutVoidPtr;
+use crate::mem::{ConstVoidPtr, MutVoidPtr};
 use crate::objc::{
     autorelease, id, method_for_selector, msg, msg_class, msg_send, msg_send_no_type_checking, nil,
     objc_classes, retain, Class, ClassExports, NSZonePtr, ObjC, TrivialHostObject, IMP, SEL,
@@ -71,6 +71,10 @@ pub const CLASSES: ClassExports = objc_classes! {
 + (())cancelPreviousPerformRequestsWithTarget:(id)target selector:(SEL)selector object:(id)arg {
     let run_loop: id = msg_class![env; NSRunLoop currentRunLoop];
     cancel_perform_requests(env, run_loop, target, selector, arg);
+}
+
++ (bool)conformsToProtocol:(ConstVoidPtr)protocol {
+    env.objc.class_conforms_to_protocol(this, protocol, &env.mem)
 }
 
 + (bool)accessInstanceVariablesDirectly {
@@ -256,6 +260,11 @@ forUndefinedKey:(id)key { // NSString*
 
 - (bool)respondsToSelector:(SEL)selector {
     env.objc.object_has_method(&env.mem, this, selector)
+}
+
+- (bool)conformsToProtocol:(ConstVoidPtr)protocol {
+    let class = ObjC::read_isa(this, &env.mem);
+    env.objc.class_conforms_to_protocol(class, protocol, &env.mem)
 }
 
 - (id)methodSignatureForSelector:(SEL)sel {

@@ -17,6 +17,7 @@ use super::{
 use crate::libc::string::strdup;
 use crate::mach_o::MachO;
 use crate::mem::{guest_size_of, ConstPtr, ConstVoidPtr, GuestUSize, Mem, MutPtr, Ptr, SafeRead};
+use crate::msg;
 use crate::Environment;
 use std::collections::hash_map::Entry;
 use std::collections::{HashMap, VecDeque};
@@ -52,6 +53,9 @@ pub(super) struct ClassHostObject {
     pub(super) instance_size: GuestUSize,
     /// Checks if +initialize has been called yet.
     pub(super) is_initialized: InitializationStatus,
+    /// Names of the protocols adopted in the app binary, including the
+    /// protocols those inherit from.
+    pub(super) protocols: Vec<String>,
 }
 impl HostObject for ClassHostObject {}
 
@@ -109,12 +113,59 @@ struct class_rw_t {
     _reserved: u32,
     name: ConstPtr<u8>,
     base_methods: ConstPtr<method_list_t>,
-    _base_protocols: ConstVoidPtr, // protocol list (TODO)
+    base_protocols: ConstPtr<protocol_list_t>,
     ivars: ConstPtr<ivar_list_t>,
     _weak_ivar_layout: u32,
     _base_properties: ConstVoidPtr, // property list (TODO)
 }
 unsafe impl SafeRead for class_rw_t {}
+
+#[repr(C, packed)]
+struct protocol_list_t {
+    count: GuestUSize,
+}
+unsafe impl SafeRead for protocol_list_t {}
+
+#[repr(C, packed)]
+struct protocol_t {
+    _isa: Class,
+    name: ConstPtr<u8>,
+    protocols: ConstPtr<protocol_list_t>,
+}
+unsafe impl SafeRead for protocol_t {}
+
+fn protocol_name(protocol: ConstVoidPtr, mem: &Mem) -> String {
+    let protocol_t { name, .. } = mem.read(protocol.cast());
+    mem.cstr_at_utf8(name).unwrap().to_string()
+}
+
+fn add_protocol_names(list: ConstPtr<protocol_list_t>, mem: &Mem, names: &mut Vec<String>) {
+    if list.is_null() {
+        return;
+    }
+    let protocol_list_t { count } = mem.read(list);
+    let entries: ConstPtr<ConstPtr<protocol_t>> = (list + 1).cast();
+    for i in 0..count {
+        let protocol = mem.read(entries + i);
+        let name = protocol_name(protocol.cast(), mem);
+        if names.contains(&name) {
+            continue;
+        }
+        names.push(name);
+        let protocol_t { protocols, .. } = mem.read(protocol);
+        add_protocol_names(protocols, mem, names);
+    }
+}
+
+const HOST_PROTOCOL_METHODS: &[(&str, &str)] = &[
+    ("NSCopying", "copyWithZone:"),
+    ("NSMutableCopying", "mutableCopyWithZone:"),
+    ("NSCoding", "encodeWithCoder:"),
+    (
+        "NSFastEnumeration",
+        "countByEnumeratingWithState:objects:count:",
+    ),
+];
 
 /// The layout of a category in an app binary.
 ///
@@ -125,7 +176,7 @@ struct category_t {
     class: Class,
     instance_methods: ConstPtr<method_list_t>,
     class_methods: ConstPtr<method_list_t>,
-    _protocols: ConstVoidPtr,     // protocol list (TODO)
+    protocols: ConstPtr<protocol_list_t>,
     _property_list: ConstVoidPtr, // property list (TODO)
 }
 unsafe impl SafeRead for category_t {}
@@ -395,6 +446,7 @@ impl ClassHostObject {
             instance_size: size,
             ivars: HashMap::default(),
             is_initialized: InitializationStatus::NotInitialized,
+            protocols: Vec::new(),
         }
     }
 
@@ -407,6 +459,7 @@ impl ClassHostObject {
             instance_size,
             name,
             base_methods,
+            base_protocols,
             ivars,
             ..
         } = mem.read(data);
@@ -423,7 +476,9 @@ impl ClassHostObject {
             instance_size,
             ivars: HashMap::new(),
             is_initialized: InitializationStatus::NotInitialized,
+            protocols: Vec::new(),
         };
+        add_protocol_names(base_protocols, mem, &mut host_object.protocols);
 
         if !base_methods.is_null() {
             host_object.add_methods_from_bin(base_methods, mem, objc);
@@ -508,7 +563,7 @@ impl ObjC {
         self.classes.iter()
     }
 
-    fn get_class(&self, name: &str, is_metaclass: bool, mem: &Mem) -> Option<Class> {
+    pub(super) fn get_class(&self, name: &str, is_metaclass: bool, mem: &Mem) -> Option<Class> {
         let class = self.classes.get(name).copied()?;
         Some(if is_metaclass {
             Self::read_isa(class, mem)
@@ -922,6 +977,7 @@ impl ObjC {
                         instance_size: Default::default(),
                         ivars: Default::default(),
                         is_initialized: InitializationStatus::NotInitialized,
+                        protocols: Default::default(),
                     },
                 );
                 log_dbg!(
@@ -944,7 +1000,52 @@ impl ObjC {
                 host_obj.add_methods_from_bin(methods, mem, self);
                 *self.borrow_mut::<ClassHostObject>(class) = host_obj;
             }
+
+            let any = self.get_host_object(class).unwrap().as_any();
+            if !any.is::<FakeClass>() && !any.is::<UnimplementedClass>() {
+                let mut protocols =
+                    std::mem::take(&mut self.borrow_mut::<ClassHostObject>(class).protocols);
+                add_protocol_names(data.protocols, mem, &mut protocols);
+                self.borrow_mut::<ClassHostObject>(class).protocols = protocols;
+            }
         }
+    }
+
+    pub fn class_conforms_to_protocol(
+        &self,
+        class: Class,
+        protocol: ConstVoidPtr,
+        mem: &Mem,
+    ) -> bool {
+        if protocol.is_null() {
+            return false;
+        }
+        let protocol = protocol_name(protocol, mem);
+        if protocol == "NSObject" {
+            return true;
+        }
+        if let Some(&(_, method)) = HOST_PROTOCOL_METHODS
+            .iter()
+            .find(|&&(name, _)| name == protocol)
+        {
+            return self.class_has_method_named(class, method);
+        }
+        let mut class = class;
+        while class != nil {
+            let Some(ClassHostObject {
+                superclass,
+                protocols,
+                ..
+            }) = self.get_host_object(class).unwrap().as_any().downcast_ref()
+            else {
+                return false;
+            };
+            if protocols.contains(&protocol) {
+                return true;
+            }
+            class = *superclass;
+        }
+        false
     }
 
     pub fn class_is_subclass_of(&self, class: Class, superclass: Class) -> bool {
@@ -1015,6 +1116,34 @@ pub(super) fn objc_getClass(env: &mut Environment, name: ConstPtr<u8>) -> id {
     env.objc
         .get_class(name_str, false, &env.mem)
         .unwrap_or_else(|| panic!("objc_getClass() for unimplemented class {name_str}"))
+}
+
+pub(super) fn objc_lookUpClass(env: &mut Environment, name: ConstPtr<u8>) -> id {
+    let name_str = env.mem.cstr_at_utf8(name).unwrap();
+    env.objc.get_class(name_str, false, &env.mem).unwrap_or(nil)
+}
+
+pub(super) fn class_getName(env: &mut Environment, cls: Class) -> ConstPtr<u8> {
+    if let Some(&name) = env.objc.class_names.get(&cls) {
+        return name;
+    }
+    let name = if cls == nil {
+        "nil".to_string()
+    } else {
+        env.objc.get_class_name(cls).to_string()
+    };
+    let name = env.mem.alloc_and_write_cstr(name.as_bytes()).cast_const();
+    env.objc.class_names.insert(cls, name);
+    name
+}
+
+pub(super) fn class_createInstance(
+    env: &mut Environment,
+    cls: Class,
+    extra_bytes: GuestUSize,
+) -> id {
+    assert_eq!(extra_bytes, 0);
+    msg![env; cls alloc]
 }
 
 pub(super) fn class_getSuperclass(env: &mut Environment, cls: Class) -> Class {

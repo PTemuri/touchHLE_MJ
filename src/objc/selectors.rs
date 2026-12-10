@@ -271,6 +271,10 @@ impl ObjC {
     }
 }
 
+pub(super) fn sel_getName(_env: &mut Environment, selector: SEL) -> ConstPtr<u8> {
+    selector.0
+}
+
 /// Standard Objective-C runtime function for selector registration.
 pub(super) fn sel_registerName(env: &mut Environment, name: ConstPtr<u8>) -> SEL {
     let name = env.mem.cstr_at_utf8(name).unwrap();

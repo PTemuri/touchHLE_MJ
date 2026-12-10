@@ -46,8 +46,9 @@ pub use selectors::{selector, SEL};
 use crate::mem::ConstVoidPtr;
 use crate::Environment;
 use classes::{
-    class_getInstanceSize, class_getMethodImplementation, class_getProperty, class_getSuperclass,
-    class_replaceMethod, objc_getClass, ClassHostObject, FakeClass, UnimplementedClass,
+    class_createInstance, class_getInstanceSize, class_getMethodImplementation, class_getName,
+    class_getProperty, class_getSuperclass, class_replaceMethod, objc_getClass, objc_lookUpClass,
+    ClassHostObject, FakeClass, UnimplementedClass,
 };
 pub(crate) use messages::objc_msgSend;
 
@@ -65,7 +66,7 @@ use messages::{objc_msgSendSuper2, objc_msgSend_stret, MsgSendSignature, MsgSend
 use methods::method_list_t;
 use objects::{objc_object, object_getClass, HostObjectEntry};
 use properties::{ivar_list_t, objc_copyStruct, objc_getProperty, objc_setProperty};
-use selectors::sel_registerName;
+use selectors::{sel_getName, sel_registerName};
 use synchronization::{objc_sync_enter, objc_sync_exit};
 
 /// Typedef for `NSZone *`. This is a [fossil type] found in the signature of
@@ -92,6 +93,8 @@ pub struct ObjC {
     /// Mutexes used in @synchronized blocks (objc_sync_enter/exit).
     sync_mutexes: HashMap<id, MutexId>,
 
+    class_names: HashMap<Class, crate::mem::ConstPtr<u8>>,
+
     /// Mutexes for running the +initialize function.
     initializer_threads: HashMap<id, ThreadInitializer>,
 
@@ -108,10 +111,19 @@ impl ObjC {
             objects: HashMap::new(),
             classes: HashMap::new(),
             sync_mutexes: HashMap::new(),
+            class_names: HashMap::new(),
             initializer_threads: HashMap::new(),
             message_type_info: None,
         }
     }
+}
+
+fn objc_exception_throw(env: &mut Environment, exception: id) {
+    crate::frameworks::foundation::ns_exception::throw(env, exception)
+}
+
+fn objc_enumerationMutation(_env: &mut Environment, object: id) {
+    panic!("Collection {object:?} was mutated while being enumerated");
 }
 
 pub const DYLIB: HostDylib = HostDylib {
@@ -148,6 +160,12 @@ fn _Block_object_dispose(_env: &mut Environment, object: ConstVoidPtr, flags: i3
 const FUNCTIONS: FunctionExports = &[
     export_c_func!(class_getInstanceSize(_)),
     export_c_func!(class_getSuperclass(_)),
+    export_c_func!(class_getName(_)),
+    export_c_func!(class_createInstance(_, _)),
+    export_c_func!(objc_lookUpClass(_)),
+    export_c_func!(sel_getName(_)),
+    export_c_func!(objc_exception_throw(_)),
+    export_c_func!(objc_enumerationMutation(_)),
     export_c_func!(class_getProperty(_, _)),
     export_c_func!(class_getMethodImplementation(_, _)),
     export_c_func!(class_replaceMethod(_, _, _, _)),

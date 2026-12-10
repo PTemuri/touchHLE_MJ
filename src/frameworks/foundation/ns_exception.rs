@@ -4,9 +4,142 @@
  * file, You can obtain one at https://mozilla.org/MPL/2.0/.
  */
 
+use super::{ns_string, NSInteger};
 use crate::dyld::{ConstantExports, FunctionExports, HostConstant};
 use crate::mem::MutVoidPtr;
+use crate::objc::{
+    autorelease, id, msg, nil, objc_classes, release, retain, ClassExports, HostObject, NSZonePtr,
+    SEL,
+};
 use crate::{export_c_func, Environment};
+
+struct NSExceptionHostObject {
+    name: id,
+    reason: id,
+    user_info: id,
+}
+impl HostObject for NSExceptionHostObject {}
+
+pub fn throw(env: &mut Environment, exception: id) -> ! {
+    let description: id = msg![env; exception description];
+    let description = ns_string::to_rust_string(env, description);
+    panic!("Uncaught Objective-C exception: {description}");
+}
+
+pub const CLASSES: ClassExports = objc_classes! {
+
+(env, this, _cmd);
+
+@implementation NSException: NSObject
+
++ (id)allocWithZone:(NSZonePtr)_zone {
+    let host_object = Box::new(NSExceptionHostObject {
+        name: nil,
+        reason: nil,
+        user_info: nil,
+    });
+    env.objc.alloc_object(this, host_object, &mut env.mem)
+}
+
++ (id)exceptionWithName:(id)name // NSString*
+                 reason:(id)reason // NSString*
+               userInfo:(id)user_info { // NSDictionary*
+    let new: id = msg![env; this alloc];
+    let new: id = msg![env; new initWithName:name reason:reason userInfo:user_info];
+    autorelease(env, new)
+}
+
++ (())raise:(id)name // NSString*
+     format:(id)format, // NSString*
+            ...args {
+    let reason = ns_string::with_format(env, format, args.start());
+    let reason = ns_string::from_rust_string(env, reason);
+    let exception: id = msg![env; this alloc];
+    let exception: id = msg![env; exception initWithName:name reason:reason userInfo:nil];
+    throw(env, exception)
+}
+
+- (id)initWithName:(id)name // NSString*
+            reason:(id)reason // NSString*
+          userInfo:(id)user_info { // NSDictionary*
+    let name: id = msg![env; name copy];
+    let reason: id = msg![env; reason copy];
+    retain(env, user_info);
+    *env.objc.borrow_mut(this) = NSExceptionHostObject { name, reason, user_info };
+    this
+}
+
+- (())dealloc {
+    let &NSExceptionHostObject { name, reason, user_info } = env.objc.borrow(this);
+    release(env, name);
+    release(env, reason);
+    release(env, user_info);
+    env.objc.dealloc_object(this, &mut env.mem)
+}
+
+- (id)name {
+    env.objc.borrow::<NSExceptionHostObject>(this).name
+}
+- (id)reason {
+    env.objc.borrow::<NSExceptionHostObject>(this).reason
+}
+- (id)userInfo {
+    env.objc.borrow::<NSExceptionHostObject>(this).user_info
+}
+
+- (id)description {
+    let &NSExceptionHostObject { name, reason, .. } = env.objc.borrow(this);
+    let name = if name == nil { "(null)".into() } else { ns_string::to_rust_string(env, name) };
+    let reason = if reason == nil { "(null)".into() } else { ns_string::to_rust_string(env, reason) };
+    let description = ns_string::from_rust_string(env, format!("{name}: {reason}"));
+    autorelease(env, description)
+}
+
+- (())raise {
+    throw(env, this)
+}
+
+@end
+
+@implementation NSAssertionHandler: NSObject
+
++ (id)currentHandler {
+    let new: id = msg![env; this new];
+    autorelease(env, new)
+}
+
+- (())handleFailureInMethod:(SEL)selector
+                     object:(id)object
+                       file:(id)file // NSString*
+                 lineNumber:(NSInteger)line
+                description:(id)format, // NSString*
+                            ...args {
+    let description = ns_string::with_format(env, format, args.start());
+    let file = ns_string::to_rust_string(env, file);
+    panic!(
+        "Assertion failure in [{:?} {}], {}:{}: {}",
+        object,
+        selector.as_str(&env.mem),
+        file,
+        line,
+        description
+    );
+}
+
+- (())handleFailureInFunction:(id)function // NSString*
+                         file:(id)file // NSString*
+                   lineNumber:(NSInteger)line
+                  description:(id)format, // NSString*
+                              ...args {
+    let description = ns_string::with_format(env, format, args.start());
+    let function = ns_string::to_rust_string(env, function);
+    let file = ns_string::to_rust_string(env, file);
+    panic!("Assertion failure in {function}, {file}:{line}: {description}");
+}
+
+@end
+
+};
 
 // All constants are NSExceptionName
 pub const CONSTANTS: ConstantExports = &[
