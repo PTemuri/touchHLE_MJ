@@ -23,6 +23,7 @@ use crate::objc::{
 };
 use quick_xml::events::{BytesStart, Event};
 use quick_xml::reader::Reader;
+use quick_xml::XmlVersion;
 
 struct NSXMLParserHostObject {
     /// An internal representation of XML data to parse using NSData*
@@ -120,7 +121,7 @@ pub const CLASSES: ClassExports = objc_classes! {
     for event in events {
         match event {
             Event::Empty(e) => {
-                let name = String::from_utf8(e.local_name().as_ref().to_vec()).unwrap();
+                let name = e.local_name().as_ref().to_string();
                 let name: id = from_rust_string(env, name);
                 let name = autorelease(env, name);
                 let sel: SEL = env
@@ -153,7 +154,7 @@ pub const CLASSES: ClassExports = objc_classes! {
                 }
             }
             Event::Text(e) => {
-                let text = e.decode().unwrap().to_string();
+                let text = (*e).to_string();
                 // FIXME: skipping the end of the parsed string?
                 if text != "\0" {
                     let sel: SEL = env
@@ -168,7 +169,7 @@ pub const CLASSES: ClassExports = objc_classes! {
                 }
             }
             Event::Start(e) => {
-                let name = String::from_utf8(e.local_name().as_ref().to_vec()).unwrap();
+                let name = e.local_name().as_ref().to_string();
                 let sel: SEL = env
                     .objc
                     .register_host_selector(
@@ -188,7 +189,7 @@ pub const CLASSES: ClassExports = objc_classes! {
                 }
             }
             Event::End(e) => {
-                let name = String::from_utf8(e.local_name().as_ref().to_vec()).unwrap();
+                let name = e.local_name().as_ref().to_string();
                 let sel: SEL = env
                     .objc
                     .register_host_selector(
@@ -218,7 +219,7 @@ pub const CLASSES: ClassExports = objc_classes! {
                         .register_host_selector("parser:foundCharacters:".to_string(), &mut env.mem);
                     let responds: bool = msg![env; delegate respondsToSelector:sel];
                     if responds {
-                        let text = e.decode().unwrap().to_string();
+                        let text = (*e).to_string();
                         let text = from_rust_string(env, text);
                         let text = autorelease(env, text);
                         () = msg![env; delegate parser:this foundCharacters:text];
@@ -226,7 +227,7 @@ pub const CLASSES: ClassExports = objc_classes! {
                 }
             }
             Event::Comment(e) => {
-                let comment = e.decode().unwrap().to_string();
+                let comment = (*e).to_string();
                 let sel: SEL = env
                     .objc
                     .register_host_selector("parser:foundComment:".to_string(), &mut env.mem);
@@ -272,8 +273,10 @@ pub const CLASSES: ClassExports = objc_classes! {
 fn build_attributes_dict(env: &mut Environment, e: BytesStart) -> id {
     let pairs = e.attributes().map(|a| a.unwrap()).map(|a| {
         (
-            String::from_utf8(a.key.local_name().as_ref().to_vec()).unwrap(),
-            a.unescape_value().unwrap().to_string(),
+            a.key.local_name().as_ref().to_string(),
+            a.normalized_value(XmlVersion::Implicit1_0)
+                .unwrap()
+                .to_string(),
         )
     });
     let dict: id = msg_class![env; NSMutableDictionary new];

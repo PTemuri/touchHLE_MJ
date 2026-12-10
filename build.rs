@@ -19,14 +19,15 @@ pub fn main() {
     // This is used in license.rs
 
     let deps = get_dependencies_from_cargo_lock(
-        Default::default(),
-        GetDependenciesOpt {
+        &Default::default(),
+        &GetDependenciesOpt {
             // The goal is to get a list of dependencies which are used in the
             // final binary, so we can comply with license terms for binary
             // distribution. Therefore, dev- and build-time dependencies don't
             // matter.
             avoid_dev_deps: true,
             avoid_build_deps: true,
+            avoid_proc_macros: false,
             direct_deps_only: false,
             root_only: false,
         },
@@ -89,9 +90,9 @@ pub fn main() {
         let lib_path = sysroot_libs_path.join("libc++_shared.so");
         std::fs::copy(
             lib_path,
-            // cargo-ndk as invoked by cargo-ndk-android-gradle actually
-            // copies from the target directory, using this hacky path
-            // concatenation approach. :(
+            // The Gradle build (android/app/build.gradle.kts) copies it from
+            // the target directory, using this hacky path concatenation
+            // approach. :(
             package_root
                 .join("target")
                 .join(std::env::var("TARGET").unwrap())

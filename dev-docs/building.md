@@ -39,7 +39,7 @@ First check out the git repo with `git clone`. Also make sure you get the submod
 
 There is one special external dependency, Boost:
 
-* If your _host platform_ is Windows or your _target platform_ is Android, download it from <https://www.boost.org/users/download/> and extract the contents of the directory with a name like `boost_1_81_0` to `vendor/boost`.
+* If your _host platform_ is Windows or your _target platform_ is Android, download it from <https://www.boost.org/users/download/> and extract the contents of the directory with a name like `boost_1_92_0` to `vendor/boost`.
 * On other OSes, install Boost from your package manager. If you are on macOS and using [Homebrew](https://brew.sh/): `brew install boost`.
 
 ### Android
@@ -50,13 +50,13 @@ You need three additional things for Android:
 
 1. Its Rust toolchain: `rustup target add aarch64-linux-android`
 2. cargo-ndk: `cargo install cargo-ndk`
-   - Important: make sure to use version 3.4.0 or later (can be checked with `cargo ndk -v`)
+   - Important: make sure to use version 4.1.2 or later (can be checked with `cargo ndk --version`)
 3. The Android SDK and NDK. There's two options:
     - Install Android Studio (recommended): https://developer.android.com/
     - Install "Command line tools only": https://developer.android.com/studio/index.html#command-line-tools-only
       - You might also need to install Gradle (check the version in `android/gradle/wrapper/gradle-wrapper.properties`)
 
-This has been tested on macOS 12.7.6 with Android Studio 2024.3.2 Patch 1 and NDK version 25.2.9519653.
+This has been tested on macOS 27.0 with Android Studio 2026.1.4 and NDK version 30.0.16248370.
 
 ## Building
 
@@ -84,7 +84,7 @@ gradle installDebug
 
 #### Troubleshooting
 
-- Gradle build uses [cargo-ndk-plugin](https://github.com/willir/cargo-ndk-android-gradle) to build touchHLE lib automatically during Android build.
+- Gradle build uses [cargo-ndk](https://github.com/bbqsrc/cargo-ndk) (see the `buildCargoNdk` tasks in `android/app/build.gradle.kts`) to build touchHLE lib automatically during Android build.
 If this step fails, try to debug first lib build only:
 
 ```

@@ -84,7 +84,9 @@ impl BundleData {
             let file = zip
                 .by_index(i)
                 .map_err(|e| format!("Could not open IPA archive entry: {e}"))?;
-            let path = file.name();
+            let path = file
+                .name()
+                .map_err(|e| format!("Could not read IPA archive entry name: {e}"))?;
             if let Some(name) = path
                 .strip_prefix("Payload/")
                 .and_then(|path| path.split_once('/'))
@@ -154,7 +156,7 @@ impl BundleData {
                 let mut builder = FsNodeBuilder::new();
                 for i in 0..archive_guard.len() {
                     let file = archive_guard.by_index(i).unwrap(); // TODO: report IO error?
-                    let name = file.name();
+                    let name = file.name().unwrap();
                     if let Some(path) = name.strip_prefix(&bundle_path) {
                         let path = GuestPath::new(path);
                         if file.is_dir() {
@@ -245,7 +247,7 @@ impl IpaFileRef {
             };
             let mut metadata_map = (*self.metadata_map).borrow_mut();
             assert!(!metadata_map.contains_key(&self.index));
-            let modified = file.last_modified();
+            let modified = file.last_modified().unwrap_or_default();
             // This is not the cleanest way!
             // TODO: just use `time` or `chrono` crates for time conversions
             // (this also entails a lot of refactoring in [crate::libc:time])

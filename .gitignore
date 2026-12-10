@@ -16,7 +16,6 @@ touchHLE_wallpaper.*
 .externalNativeBuild
 .cxx
 local.properties
-android/app/src/main/jniLibs
 android/app/build
 android/build
 
@@ -27,3 +26,4 @@ android/build
 # Default developer dump file
 
 DUMP.txt
+.kotlin

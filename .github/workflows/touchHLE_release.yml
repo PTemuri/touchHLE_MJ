@@ -9,6 +9,7 @@ on:
 
 env:
   CARGO_TERM_COLOR: always
+  CMAKE_POLICY_VERSION_MINIMUM: "3.5"
 
 jobs:
   build-osx:
@@ -36,16 +37,16 @@ jobs:
         run: brew install boost
       - name: Try to get cached copy of cmake
         id: cache-cmake
-        uses: actions/cache@v3
+        uses: actions/cache@v6
         with:
           path: vendor/cmake
-          key: cmake_3_31_6_macos
+          key: cmake_4_5_1_macos
       - if: ${{ steps.cache-cmake.outputs.cache-hit != 'true' }}
         name: Download Cmake
-        run: curl -L -O "https://github.com/Kitware/CMake/releases/download/v3.31.6/cmake-3.31.6-macos-universal.tar.gz"
+        run: curl -L -O "https://github.com/Kitware/CMake/releases/download/v4.5.1/cmake-4.5.1-macos-universal.tar.gz"
       - if: ${{ steps.cache-cmake.outputs.cache-hit != 'true' }}
         name: Extract Cmake
-        run: tar xzvf "cmake-3.31.6-macos-universal.tar.gz" -C vendor && mv "vendor/cmake-3.31.6-macos-universal/CMake.app/Contents/" vendor/cmake && rm -rf vendor/cmake-3.31.6-macos-universal
+        run: tar xzvf "cmake-4.5.1-macos-universal.tar.gz" -C vendor && mv "vendor/cmake-4.5.1-macos-universal/CMake.app/Contents/" vendor/cmake && rm -rf vendor/cmake-4.5.1-macos-universal
       # This is the earliest point at which we can do linting: clippy will end up
       # building dynarmic, which needs Boost, but we don't need LLVM until
       # building tests.
@@ -55,7 +56,7 @@ jobs:
           CMAKE: ${{ github.workspace }}/vendor/cmake/bin/cmake
       - name: Try to get cached copy of LLVM
         id: cache-llvm
-        uses: actions/cache@v3
+        uses: actions/cache@v6
         with:
           path: tests/llvm
           key: llvm_12_0_0_macOS_x64
@@ -82,11 +83,11 @@ jobs:
           CMAKE: ${{ github.workspace }}/vendor/cmake/bin/cmake
       - name: Create .app bundle
         run: cd dev-scripts && ./make-macos-bundle.sh ../target/x86_64-apple-darwin/release/touchHLE "`cargo run --package touchHLE_version`" "`cargo run --package touchHLE_version -- --branding`" && mkdir touchHLE-dmg-src && mv *.app touchHLE-dmg-src/ && hdiutil create -volname touchHLE -srcfolder touchHLE-dmg-src touchHLE.dmg && mv touchHLE.dmg ..
-      - uses: actions/upload-artifact@v4
+      - uses: actions/upload-artifact@v7
         with:
           name: touchHLE_macOS_x86_64
           path: touchHLE.dmg
-      - uses: actions/upload-artifact@v4
+      - uses: actions/upload-artifact@v7
         with:
           name: TestApp_built_on_macOS
           path: tests/TestApp.app
@@ -112,60 +113,60 @@ jobs:
       run: git submodule update --init
     - name: Try to get cached copy of Boost
       id: cache-boost
-      uses: actions/cache@v3
+      uses: actions/cache@v6
       with:
         path: vendor/boost
-        key: boost_1_81_0
+        key: boost_1_92_0
     - if: ${{ steps.cache-boost.outputs.cache-hit != 'true' }}
       name: Download Boost
-      run: curl -L -o boost_1_81_0.7z "https://archives.boost.io/release/1.81.0/source/boost_1_81_0.7z"
+      run: curl -L -o boost_1_92_0.7z "https://archives.boost.io/release/1.92.0/source/boost_1_92_0.7z"
     - if: ${{ steps.cache-boost.outputs.cache-hit != 'true' }}
       name: Extract Boost
-      run: 7z -ovendor x boost_1_81_0.7z && mv vendor/boost_1_81_0 vendor/boost
+      run: 7z -ovendor x boost_1_92_0.7z && mv vendor/boost_1_92_0 vendor/boost
     - name: Try to get cached copy of cmake
       id: cache-cmake
-      uses: actions/cache@v3
+      uses: actions/cache@v6
       with:
         path: vendor/cmake
-        key: cmake_3_31_6_linux
+        key: cmake_4_5_1_linux
     - if: ${{ steps.cache-cmake.outputs.cache-hit != 'true' }}
       name: Download Cmake
-      run: curl -L -O "https://github.com/Kitware/CMake/releases/download/v3.31.6/cmake-3.31.6-linux-x86_64.tar.gz"
+      run: curl -L -O "https://github.com/Kitware/CMake/releases/download/v4.5.1/cmake-4.5.1-linux-x86_64.tar.gz"
     - if: ${{ steps.cache-cmake.outputs.cache-hit != 'true' }}
       name: Extract Cmake
-      run: tar xzvf "cmake-3.31.6-linux-x86_64.tar.gz" -C vendor && mv vendor/cmake-3.31.6-linux-x86_64 vendor/cmake
+      run: tar xzvf "cmake-4.5.1-linux-x86_64.tar.gz" -C vendor && mv vendor/cmake-4.5.1-linux-x86_64 vendor/cmake
     - name: Install AArch64 Android Rust toolchain
       run: rustup target add aarch64-linux-android
     - name: Install cargo-ndk
-      run: cargo install cargo-ndk@3.5.4
+      run: cargo install cargo-ndk@4.1.2
     # Gradle version compatibility is a nightmare and we refuse to use gradlew.
     - name: Try to get a cached copy of Gradle
       id: cache-gradle
-      uses: actions/cache@v3
+      uses: actions/cache@v6
       with:
         path: gradle
-        key: gradle-8.11.1
+        key: gradle-9.9.3
     - if: ${{ steps.cache-gradle.outputs.cache-hit != 'true' }}
       name: Download Gradle
-      run: curl -L -o gradle-8.11.1-bin.zip "https://services.gradle.org/distributions/gradle-8.11.1-bin.zip"
+      run: curl -L -o gradle-9.9.3-bin.zip "https://services.gradle.org/distributions/gradle-9.9.3-bin.zip"
     - if: ${{ steps.cache-gradle.outputs.cache-hit != 'true' }}
       name: Extract Gradle
-      run: 7z -ogradle x gradle-8.11.1-bin.zip
+      run: 7z -ogradle x gradle-9.9.3-bin.zip
     # We need to install the correct version of Android NDK manually
     - name: Try to get a cached copy of Android NDK
       id: cache-android-ndk
-      uses: actions/cache@v3
+      uses: actions/cache@v6
       with:
         path: android-ndk
-        key: android-ndk-r25c
+        key: android-ndk-r30
     - if: ${{ steps.cache-android-ndk.outputs.cache-hit != 'true' }}
       name: Download Android NDK
-      run: curl -L -o android-ndk-r25c-linux.zip "https://dl.google.com/android/repository/android-ndk-r25c-linux.zip"
+      run: curl -L -o android-ndk-r30-linux.zip "https://dl.google.com/android/repository/android-ndk-r30-linux.zip"
     - if: ${{ steps.cache-android-ndk.outputs.cache-hit != 'true' }}
       name: Extract Android NDK
-      run: 7z -oandroid-ndk -snld x android-ndk-r25c-linux.zip
+      run: 7z -oandroid-ndk -snld x android-ndk-r30-linux.zip
     - name: Link Android NDK
-      run: ln -s $PWD'/android-ndk/android-ndk-r25c' $ANDROID_SDK_ROOT'/ndk/25.2.9519653'
+      run: ln -s $PWD'/android-ndk/android-ndk-r30' $ANDROID_SDK_ROOT'/ndk/30.0.16248370'
     # Why isn't there a command for this?
     - name: Generate local.properties file
       run: echo 'sdk.dir='$ANDROID_SDK_ROOT > android/local.properties
@@ -173,18 +174,18 @@ jobs:
       run: dev-scripts/lint.sh ndk -t arm64-v8a
       env:
         # The version should match the ndkVersion defined in `android\app\build.gradle`
-        ANDROID_NDK_ROOT: '/usr/local/lib/android/sdk/ndk/25.2.9519653'
-        ANDROID_NDK: '/usr/local/lib/android/sdk/ndk/25.2.9519653'
-        ANDROID_NDK_HOME: '/usr/local/lib/android/sdk/ndk/25.2.9519653'
+        ANDROID_NDK_ROOT: '/usr/local/lib/android/sdk/ndk/30.0.16248370'
+        ANDROID_NDK: '/usr/local/lib/android/sdk/ndk/30.0.16248370'
+        ANDROID_NDK_HOME: '/usr/local/lib/android/sdk/ndk/30.0.16248370'
         CMAKE: ${{ github.workspace }}/vendor/cmake/bin/cmake
     # Don't attempt to run tests (can't run on Android).
     - name: Build for Android
-      run: cd android && ../gradle/gradle-8.11.1/bin/gradle assembleRelease && mv app/build/outputs/apk/release/app-release.apk ../touchHLE.apk
+      run: cd android && ../gradle/gradle-9.9.3/bin/gradle assembleRelease && mv app/build/outputs/apk/release/app-release.apk ../touchHLE.apk
       env:
         # The version should match the ndkVersion defined in `android\app\build.gradle`
-        ANDROID_NDK_ROOT: '/usr/local/lib/android/sdk/ndk/25.2.9519653'
+        ANDROID_NDK_ROOT: '/usr/local/lib/android/sdk/ndk/30.0.16248370'
         CMAKE: ${{ github.workspace }}/vendor/cmake/bin/cmake
-    - uses: actions/upload-artifact@v4
+    - uses: actions/upload-artifact@v7
       with:
         name: touchHLE_Android_AArch64
         path: touchHLE.apk
@@ -212,28 +213,28 @@ jobs:
       run: git submodule update --init
     - name: Try to get cached copy of Boost
       id: cache-boost
-      uses: actions/cache@v3
+      uses: actions/cache@v6
       with:
         path: vendor\boost
-        key: boost_1_81_0
+        key: boost_1_92_0
     - if: ${{ steps.cache-boost.outputs.cache-hit != 'true' }}
       name: Download Boost
-      run: curl -L -o boost_1_81_0.7z "https://archives.boost.io/release/1.81.0/source/boost_1_81_0.7z"
+      run: curl -L -o boost_1_92_0.7z "https://archives.boost.io/release/1.92.0/source/boost_1_92_0.7z"
     - if: ${{ steps.cache-boost.outputs.cache-hit != 'true' }}
       name: Extract Boost
-      run: 7z -ovendor x boost_1_81_0.7z && ren vendor\boost_1_81_0 boost
+      run: 7z -ovendor x boost_1_92_0.7z && ren vendor\boost_1_92_0 boost
     - name: Try to get cached copy of cmake
       id: cache-cmake
-      uses: actions/cache@v3
+      uses: actions/cache@v6
       with:
         path: vendor/cmake
-        key: cmake_3_31_6_windows
+        key: cmake_4_5_1_windows
     - if: ${{ steps.cache-cmake.outputs.cache-hit != 'true' }}
       name: Download Cmake
-      run: curl -L -O "https://github.com/Kitware/CMake/releases/download/v3.31.6/cmake-3.31.6-windows-x86_64.zip"
+      run: curl -L -O "https://github.com/Kitware/CMake/releases/download/v4.5.1/cmake-4.5.1-windows-x86_64.zip"
     - if: ${{ steps.cache-cmake.outputs.cache-hit != 'true' }}
       name: Extract Cmake
-      run: 7z -ovendor x "cmake-3.31.6-windows-x86_64.zip" && ren vendor\cmake-3.31.6-windows-x86_64 cmake
+      run: 7z -ovendor x "cmake-4.5.1-windows-x86_64.zip" && ren vendor\cmake-4.5.1-windows-x86_64 cmake
     # This is the earliest point at which we can do linting: clippy will end up
     # building dynarmic, which needs Boost, but we don't need LLVM until
     # building tests.
@@ -244,7 +245,7 @@ jobs:
         CMAKE: ${{ github.workspace }}\vendor\cmake\bin\cmake
     - name: Try to get cached copy of LLVM
       id: cache-llvm
-      uses: actions/cache@v3
+      uses: actions/cache@v6
       with:
         path: tests/llvm
         key: llvm_12_0_1_Windows_x64
@@ -268,11 +269,11 @@ jobs:
     - name: Create bundle
       shell: bash
       run: cd dev-scripts && ./make-windows-bundle.sh ../target/release/touchHLE.exe && mv touchHLE_windows_bundle/ ..
-    - uses: actions/upload-artifact@v4
+    - uses: actions/upload-artifact@v7
       with:
         name: touchHLE_Windows_x86_64
         path: touchHLE_windows_bundle/
-    - uses: actions/upload-artifact@v4
+    - uses: actions/upload-artifact@v7
       with:
         name: TestApp_built_on_Windows
         path: tests/TestApp.app
