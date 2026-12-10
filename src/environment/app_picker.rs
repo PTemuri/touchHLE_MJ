@@ -42,9 +42,12 @@ use std::path::{Path, PathBuf};
 struct AppInfo {
     path: PathBuf,
     display_name: String,
+    version: String,
     icon: Option<Image>,
     /// `NSString*`
     display_name_ns_string: Option<id>,
+    /// `NSString*`
+    version_ns_string: Option<id>,
     /// `UIImage*`
     icon_ui_image: Option<id>,
 }
@@ -105,6 +108,7 @@ fn enumerate_apps(apps_dir: &Path) -> Result<Vec<AppInfo>, std::io::Error> {
 
         // TODO: what if this crashes?
         let display_name = bundle.display_name().to_owned();
+        let version = bundle.display_version().unwrap_or_default().to_owned();
 
         let icon = match bundle.load_icon(&fs) {
             Ok(icon) => Some(icon),
@@ -117,13 +121,22 @@ fn enumerate_apps(apps_dir: &Path) -> Result<Vec<AppInfo>, std::io::Error> {
         apps.push(AppInfo {
             path: app_path,
             display_name,
+            version,
             icon,
             display_name_ns_string: None,
+            version_ns_string: None,
             icon_ui_image: None,
         });
     }
 
-    apps.sort_by_key(|app| app.display_name.to_uppercase());
+    apps.sort_by_key(|app| {
+        let version: Vec<u32> = app
+            .version
+            .split('.')
+            .map(|component| component.parse().unwrap_or(0))
+            .collect();
+        (app.display_name.to_uppercase(), version)
+    });
 
     Ok(apps)
 }
@@ -762,7 +775,7 @@ enum TappedIcon {
 }
 
 struct IconGridStuff {
-    icon_buttons_and_labels: Vec<(id, id)>,
+    icon_buttons_and_labels: Vec<(id, id, id)>,
     placeholder_icon: Option<id>,
     prev_icon: Option<id>,
     next_icon: Option<id>,
@@ -786,6 +799,10 @@ fn make_icon_grid(
         height: 13.0,
     };
     let icon_gap_x: CGFloat = 19.0;
+    let version_label_size = CGSize {
+        width: label_size.width,
+        height: 11.0,
+    };
     let icon_gap_y: CGFloat = 4.0 + label_size.height + 14.0;
     let icon_grid_width = (ICON_SIZE.width * num_cols_f) + icon_gap_x * (num_cols_f - 1.0);
     let icon_grid_origin = CGPoint {
@@ -848,7 +865,24 @@ fn make_icon_grid(
         () = msg![env; label setBackgroundColor:bg_color];
         () = msg![env; main_view addSubview:label];
 
-        icon_buttons_and_labels.push((icon_button, label));
+        let version_label_frame = CGRect {
+            origin: CGPoint {
+                x: label_frame.origin.x,
+                y: label_frame.origin.y + label_size.height,
+            },
+            size: version_label_size,
+        };
+        let version_label: id = msg_class![env; UILabel alloc];
+        let version_label: id = msg![env; version_label initWithFrame:version_label_frame];
+        () = msg![env; version_label setTextAlignment:UITextAlignmentCenter];
+        let version_font_size: CGFloat = version_label_size.height - 2.0;
+        let version_font: id = msg_class![env; UIFont systemFontOfSize:version_font_size];
+        () = msg![env; version_label setFont:version_font];
+        () = msg![env; version_label setTextColor:text_color];
+        () = msg![env; version_label setBackgroundColor:bg_color];
+        () = msg![env; main_view addSubview:version_label];
+
+        icon_buttons_and_labels.push((icon_button, label, version_label));
     }
 
     // TODO: Use UIScrollView pagination and UIPageControl once available.
@@ -956,7 +990,8 @@ fn update_icon_grid(
     let mut icon_iter = icon_grid_stuff.icon_buttons_and_labels.iter();
 
     if have_prev_icon {
-        let &(icon_button, label) = icon_iter.next().unwrap();
+        let &(icon_button, label, version_label) = icon_iter.next().unwrap();
+        () = msg![env; version_label setText:(ns_string::get_static_str(env, ""))];
         let image = *icon_grid_stuff.prev_icon.get_or_insert_with(|| {
             make_icon_from_glyph(env, '←', 50.0, -9.0, (0.25, 0.25, 0.25, 1.0))
         });
@@ -970,7 +1005,7 @@ fn update_icon_grid(
     for app_idx in app_idx_range.clone() {
         let app = &mut apps[app_idx];
 
-        let &(icon_button, label) = icon_iter.next().unwrap();
+        let &(icon_button, label, version_label) = icon_iter.next().unwrap();
 
         if let Some(icon) = app.icon.take() {
             let image = cg_image::from_image(env, icon);
@@ -990,13 +1025,19 @@ fn update_icon_grid(
             .get_or_insert_with(|| ns_string::from_rust_string(env, app.display_name.clone()));
         () = msg![env; label setText:text];
 
+        let version = *app
+            .version_ns_string
+            .get_or_insert_with(|| ns_string::from_rust_string(env, app.version.clone()));
+        () = msg![env; version_label setText:version];
+
         icon_grid_stuff
             .icon_map
             .insert(icon_button, TappedIcon::App(app_idx));
     }
 
     if have_next_icon {
-        let &(icon_button, label) = icon_iter.next().unwrap();
+        let &(icon_button, label, version_label) = icon_iter.next().unwrap();
+        () = msg![env; version_label setText:(ns_string::get_static_str(env, ""))];
         let image = *icon_grid_stuff.next_icon.get_or_insert_with(|| {
             make_icon_from_glyph(env, '→', 50.0, -9.0, (0.25, 0.25, 0.25, 1.0))
         });
@@ -1008,9 +1049,10 @@ fn update_icon_grid(
     }
 
     // There may be remaining spaces might need to be blanked.
-    for &(icon_button, label) in icon_iter {
+    for &(icon_button, label, version_label) in icon_iter {
         () = msg![env; icon_button setImage:nil forState:UIControlStateNormal];
         () = msg![env; label setText:(ns_string::get_static_str(env, ""))];
+        () = msg![env; version_label setText:(ns_string::get_static_str(env, ""))];
     }
 }
 

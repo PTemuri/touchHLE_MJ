@@ -79,6 +79,12 @@ impl Bundle {
         self.plist["CFBundleVersion"].as_string().unwrap()
     }
 
+    pub fn display_version(&self) -> Option<&str> {
+        ["CFBundleShortVersionString", "CFBundleVersion"]
+            .iter()
+            .find_map(|&key| self.plist.get(key)?.as_string())
+    }
+
     pub fn bundle_localizations(&self) -> &[Value] {
         static EMPTY_VAL: Vec<Value> = Vec::new();
         self.plist
