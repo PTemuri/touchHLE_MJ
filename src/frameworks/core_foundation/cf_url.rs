@@ -12,11 +12,11 @@ use super::cf_allocator::{kCFAllocatorDefault, CFAllocatorRef};
 use super::CFIndex;
 use crate::dyld::{export_c_func, FunctionExports};
 use crate::frameworks::core_foundation::cf_string::{
-    kCFStringEncodingASCII, CFStringConvertEncodingToNSStringEncoding, CFStringEncoding,
-    CFStringRef,
+    kCFStringEncodingASCII, kCFStringEncodingUTF8, CFStringConvertEncodingToNSStringEncoding,
+    CFStringEncoding, CFStringRef,
 };
 use crate::frameworks::foundation::ns_string::{
-    get_static_str, to_rust_string, NSUTF8StringEncoding,
+    from_rust_string, get_static_str, to_rust_string, NSUTF8StringEncoding,
 };
 use crate::frameworks::foundation::NSUInteger;
 use crate::mem::{ConstPtr, MutPtr, Ptr};
@@ -194,12 +194,58 @@ fn CFURLHasDirectoryPath(env: &mut Environment, url: CFURLRef) -> bool {
         || msg![env; last isEqual:(get_static_str(env, ".."))]
 }
 
+fn CFURLCreateStringByAddingPercentEscapes(
+    env: &mut Environment,
+    allocator: CFAllocatorRef,
+    original_string: CFStringRef,
+    characters_to_leave_unescaped: CFStringRef,
+    legal_url_characters_to_be_escaped: CFStringRef,
+    encoding: CFStringEncoding,
+) -> CFStringRef {
+    const LEGAL_URL_PUNCTUATION: &str = "-_.!~*'();/?:@&=+$,%#";
+
+    assert!(allocator == kCFAllocatorDefault || env.mem.read(allocator).is_system_default());
+    assert!(encoding == kCFStringEncodingUTF8 || encoding == kCFStringEncodingASCII);
+
+    let string_or_empty = |env: &mut Environment, string: CFStringRef| {
+        if string.is_null() {
+            String::new()
+        } else {
+            to_rust_string(env, string).to_string()
+        }
+    };
+    let original = string_or_empty(env, original_string);
+    let leave_unescaped = string_or_empty(env, characters_to_leave_unescaped);
+    let force_escaped = string_or_empty(env, legal_url_characters_to_be_escaped);
+
+    let mut escaped = String::with_capacity(original.len());
+    for character in original.chars() {
+        let is_legal =
+            character.is_ascii_alphanumeric() || LEGAL_URL_PUNCTUATION.contains(character);
+        let keep = if is_legal {
+            !force_escaped.contains(character)
+        } else {
+            leave_unescaped.contains(character)
+        };
+        if keep {
+            escaped.push(character);
+        } else {
+            let mut utf8 = [0u8; 4];
+            for byte in character.encode_utf8(&mut utf8).bytes() {
+                escaped.push_str(&format!("%{byte:02X}"));
+            }
+        }
+    }
+    from_rust_string(env, escaped)
+}
+
 pub const FUNCTIONS: FunctionExports = &[
     export_c_func!(CFURLGetFileSystemRepresentation(_, _, _, _)),
     export_c_func!(CFURLCreateFromFileSystemRepresentation(_, _, _, _)),
     export_c_func!(CFURLCreateWithBytes(_, _, _, _, _)),
     export_c_func!(CFURLCreateWithFileSystemPath(_, _, _, _)),
     export_c_func!(CFURLCreateWithString(_, _, _)),
+    export_c_func!(CFURLCreateStringByAddingPercentEscapes(_, _, _, _, _)),
     export_c_func!(CFURLCopyPathExtension(_)),
     export_c_func!(CFURLCopyFileSystemPath(_, _)),
     export_c_func!(CFURLCreateCopyAppendingPathComponent(_, _, _, _)),

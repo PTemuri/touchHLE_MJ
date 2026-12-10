@@ -84,32 +84,24 @@ fn CFReadStreamSetProperty(
     property_value: CFTypeRef,
 ) -> bool {
     if !stream.is_null() {
-        todo!(
-            "CFReadStreamSetProperty({:?}, {}, {:?})",
+        log!(
+            "TODO: CFReadStreamSetProperty({:?}, {}, {:?})",
             stream,
             ns_string::to_rust_string(env, property_name),
             property_value
         );
+        return true;
     }
     false
 }
 fn CFReadStreamSetClient(
     _env: &mut Environment,
     stream: CFReadStreamRef,
-    stream_events: CFOptionFlags,
-    client_callback: GuestFunction, // TODO: CFReadStreamClientCallBack
-    client_context: MutVoidPtr,     // TODO: CFStreamClientContext *
+    _stream_events: CFOptionFlags,
+    _client_callback: GuestFunction, // TODO: CFReadStreamClientCallBack
+    _client_context: MutVoidPtr,     // TODO: CFStreamClientContext *
 ) -> bool {
-    if !stream.is_null() {
-        todo!(
-            "CFReadStreamSetClient({:?}, {}, {:?}, {:?})",
-            stream,
-            stream_events,
-            client_callback,
-            client_context
-        );
-    }
-    false
+    !stream.is_null()
 }
 
 const kCFHTTPVersion1_0: &str = "kCFHTTPVersion1_0";

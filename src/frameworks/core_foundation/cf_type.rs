@@ -22,6 +22,10 @@ pub fn CFRelease(env: &mut Environment, object: CFTypeRef) {
     objc::release(env, object);
 }
 
+fn CFMakeCollectable(_env: &mut Environment, object: CFTypeRef) -> CFTypeRef {
+    object
+}
+
 pub fn CFGetRetainCount(env: &mut Environment, object: CFTypeRef) -> CFIndex {
     let count: NSUInteger = msg![env; object retainCount];
     count as CFIndex
@@ -48,6 +52,7 @@ pub fn CFHash(env: &mut Environment, object: CFTypeRef) -> CFHashCode {
 pub const FUNCTIONS: FunctionExports = &[
     export_c_func!(CFRetain(_)),
     export_c_func!(CFRelease(_)),
+    export_c_func!(CFMakeCollectable(_)),
     export_c_func!(CFGetRetainCount(_)),
     export_c_func!(CFEqual(_, _)),
     export_c_func!(CFHash(_)),

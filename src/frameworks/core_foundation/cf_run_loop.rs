@@ -8,10 +8,13 @@
 //! This is not even toll-free bridged to `NSRunLoop` in Apple's implementation,
 //! but here it is the same type.
 
+use super::cf_allocator::CFAllocatorRef;
+use super::{CFIndex, CFTypeRef};
 use crate::dyld::{export_c_func, ConstantExports, FunctionExports, HostConstant};
 use crate::frameworks::core_foundation::time::CFTimeInterval;
 use crate::frameworks::foundation::ns_run_loop::run_run_loop_single_iteration;
 use crate::frameworks::foundation::ns_string;
+use crate::mem::ConstVoidPtr;
 use crate::objc::{id, msg, msg_class};
 use crate::Environment;
 
@@ -49,6 +52,42 @@ fn CFRunLoopRunInMode(
     1 // kCFRunLoopRunFinished
 }
 
+fn CFRunLoopRun(env: &mut Environment) {
+    let current_run_loop = CFRunLoopGetCurrent(env);
+    () = msg![env; current_run_loop run];
+}
+
+fn CFRunLoopStop(_env: &mut Environment, run_loop: CFRunLoopRef) {
+    log!("TODO: CFRunLoopStop({:?})", run_loop);
+}
+
+fn CFRunLoopSourceCreate(
+    env: &mut Environment,
+    _allocator: CFAllocatorRef,
+    _order: CFIndex,
+    _context: ConstVoidPtr,
+) -> CFTypeRef {
+    msg_class![env; NSObject new]
+}
+
+fn CFRunLoopAddSource(
+    _env: &mut Environment,
+    run_loop: CFRunLoopRef,
+    source: CFTypeRef,
+    _mode: CFRunLoopMode,
+) {
+    log!("TODO: CFRunLoopAddSource({:?}, {:?})", run_loop, source);
+}
+
+fn CFRunLoopRemoveSource(
+    _env: &mut Environment,
+    run_loop: CFRunLoopRef,
+    source: CFTypeRef,
+    _mode: CFRunLoopMode,
+) {
+    log!("TODO: CFRunLoopRemoveSource({:?}, {:?})", run_loop, source);
+}
+
 pub const kCFRunLoopCommonModes: &str = "kCFRunLoopCommonModes";
 pub const kCFRunLoopDefaultMode: &str = "kCFRunLoopDefaultMode";
 
@@ -67,4 +106,9 @@ pub const FUNCTIONS: FunctionExports = &[
     export_c_func!(CFRunLoopGetCurrent()),
     export_c_func!(CFRunLoopGetMain()),
     export_c_func!(CFRunLoopRunInMode(_, _, _)),
+    export_c_func!(CFRunLoopRun()),
+    export_c_func!(CFRunLoopStop(_)),
+    export_c_func!(CFRunLoopSourceCreate(_, _, _)),
+    export_c_func!(CFRunLoopAddSource(_, _, _)),
+    export_c_func!(CFRunLoopRemoveSource(_, _, _)),
 ];
