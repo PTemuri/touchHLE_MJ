@@ -354,6 +354,7 @@ pub fn run_run_loop(
             limit_sleep_time(&mut sleep_until, next_due);
 
             crate::libc::blocks::run_pending_blocks(env);
+            crate::frameworks::game_kit::handle_replies(env);
         }
 
         assert!(timers_tmp.is_empty());

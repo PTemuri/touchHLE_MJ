@@ -177,6 +177,8 @@ fn initialize_openfeint_add_ons(env: &mut Environment) {
     let stack_pointer = env.cpu.regs()[crate::cpu::Cpu::SP];
     let settings_ptr: ConstPtr<id> = ConstPtr::from_bits(stack_pointer + guest_size_of::<id>());
     let settings = env.mem.read(settings_ptr);
+    let delegates = env.mem.read(settings_ptr + 1);
+    crate::frameworks::game_kit::openfeint::initialized(env, delegates);
     for &add_on in OPENFEINT_ADD_ONS {
         let Some(class) = env.objc.get_class(add_on, false, &env.mem) else {
             continue;
@@ -338,13 +340,22 @@ Type mismatch when sending message {} to {:?}!
                 if is_metaclass { "class" } else { "instance" },
                 selector.as_str(&env.mem),
             );
-            let is_openfeint_initialization = is_metaclass
-                && name == "OpenFeint"
-                && selector.as_str(&env.mem) == OPENFEINT_INITIALIZATION_SELECTOR;
-            if is_openfeint_initialization {
-                initialize_openfeint_add_ons(env);
-            }
+            let class_name = name.clone();
+            let selector_name = selector.as_str(&env.mem).to_string();
+            let result = if !is_metaclass {
+                0
+            } else {
+                if class_name == "OpenFeint" && selector_name == OPENFEINT_INITIALIZATION_SELECTOR {
+                    initialize_openfeint_add_ons(env);
+                }
+                crate::frameworks::game_kit::openfeint::class_method(
+                    env,
+                    &class_name,
+                    &selector_name,
+                )
+            };
             env.cpu.regs_mut()[0..2].fill(0);
+            env.cpu.regs_mut()[0] = result;
             return;
         } else {
             panic!(

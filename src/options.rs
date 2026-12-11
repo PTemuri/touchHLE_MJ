@@ -58,6 +58,8 @@ pub struct Options {
     pub record_input: Option<PathBuf>,
     pub replay_input: Option<PathBuf>,
     pub exit_after_replay: bool,
+    pub score_server: Option<String>,
+    pub player_name: Option<String>,
     pub fps_limit: Option<f64>,
     pub force_composition: bool,
     pub network_access: bool,
@@ -95,6 +97,8 @@ impl Default for Options {
             record_input: None,
             replay_input: None,
             exit_after_replay: false,
+            score_server: None,
+            player_name: None,
             fps_limit: Some(60.0), // Original iPhone is 60Hz and uses v-sync,
             force_composition: false,
             network_access: false,
@@ -105,6 +109,30 @@ impl Default for Options {
             zero_stack_after_guest_to_host_call: None,
         }
     }
+}
+
+/// Decode `%XX` escapes, which let an option value contain spaces.
+fn percent_decode(text: &str) -> String {
+    let bytes = text.as_bytes();
+    let mut decoded = Vec::with_capacity(bytes.len());
+    let mut index = 0;
+    while index < bytes.len() {
+        let escaped = (bytes[index] == b'%')
+            .then(|| text.get(index + 1..index + 3))
+            .flatten()
+            .and_then(|digits| u8::from_str_radix(digits, 16).ok());
+        match escaped {
+            Some(byte) => {
+                decoded.push(byte);
+                index += 3;
+            }
+            None => {
+                decoded.push(bytes[index]);
+                index += 1;
+            }
+        }
+    }
+    String::from_utf8_lossy(&decoded).into_owned()
 }
 
 impl Options {
@@ -245,6 +273,17 @@ impl Options {
             self.replay_input = Some(PathBuf::from(path));
         } else if arg == "--exit-after-replay" {
             self.exit_after_replay = true;
+        } else if let Some(server) = arg.strip_prefix("--score-server=") {
+            if !server.starts_with("http://") {
+                return Err("The score server address must start with http://".to_string());
+            }
+            self.score_server = Some(server.to_string());
+        } else if let Some(name) = arg.strip_prefix("--player-name=") {
+            let name = percent_decode(name).trim().to_string();
+            if name.is_empty() {
+                return Err("The player name is empty".to_string());
+            }
+            self.player_name = Some(name);
         } else if let Some(value) = arg.strip_prefix("--fps-limit=") {
             if value == "off" {
                 self.fps_limit = None;

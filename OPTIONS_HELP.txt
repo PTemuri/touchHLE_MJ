@@ -266,10 +266,24 @@ Other options:
         accelerometer input. Input is replayed by frame number, so the replay
         keeps pace with the app. Random numbers and the clock are not
         reproduced, so the app can respond differently from the recording.
-        When the replay ends, a summary with frame times is logged.
+        When the replay ends, a summary with frame times is logged and real
+        touches count again.
 
     --exit-after-replay
         Quit the app when the replay given with --replay-input has ended.
+
+    --score-server=...
+        Address of a touchHLE_MJ score server, for example
+        http://192.168.1.20:8787. With it, apps that use Game Center post
+        their scores to that server and show its leaderboards. Only plain
+        http is supported. Nothing else the app sends reaches the network.
+
+        The first time, the server gives this copy of touchHLE a player
+        identity, which is kept in touchHLE_scores.json.
+
+    --player-name=...
+        The name shown for your scores on the score server. Write a space
+        as %20. The default is "Player".
 
     --zombie-objects
         Debugging aid for use-after-free bugs in an app or in touchHLE.
