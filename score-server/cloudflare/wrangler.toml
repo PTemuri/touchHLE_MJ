@@ -1,0 +1,24 @@
+# The touchHLE_MJ score server as a Cloudflare Worker with a D1 database.
+# dev-docs/online.md explains how to deploy it.
+
+name = "touchhle-mj-scores"
+main = "src/worker.js"
+compatibility_date = "2025-06-01"
+
+[[d1_databases]]
+binding = "DB"
+database_name = "touchhle-mj-scores"
+# Put the id that `wrangler d1 create touchhle-mj-scores` prints here.
+database_id = "00000000-0000-0000-0000-000000000000"
+
+[vars]
+MAX_SCORE = "9007199254740991"
+MIN_SECONDS_BETWEEN_SCORES = "5"
+SCORES_PER_HOUR = "240"
+REGISTRATIONS_PER_HOUR = "20"
+CLOCK_TOLERANCE = "600"
+WEEKS_TO_KEEP = "12"
+
+# Once a week, weekly leaderboards older than WEEKS_TO_KEEP are deleted.
+[triggers]
+crons = ["17 3 * * 1"]
