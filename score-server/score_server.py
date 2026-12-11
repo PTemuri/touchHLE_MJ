@@ -9,9 +9,13 @@ and nothing else. See dev-docs/online.md for the protocol and for what it does
 and does not protect against.
 
     python3 score_server.py --port 8787 --database scores.sqlite3
+
+The same server for Cloudflare Workers is in the cloudflare directory. The two
+keep the same tables and answer the same way; test_protocol.py checks either.
 """
 
 import argparse
+import datetime
 import hashlib
 import hmac
 import json
@@ -28,33 +32,48 @@ MAX_BODY_BYTES = 4096
 MAX_NAME_LENGTH = 20
 MAX_ID_LENGTH = 120
 MAX_SCORES_PER_REQUEST = 100
-INT64_MAX = 2**63 - 1
-SCOPES = {"all": None, "week": 7 * 24 * 3600, "today": 24 * 3600}
+# The largest whole number that JavaScript, which the Workers server is
+# written in, holds exactly.
+MAX_INTEGER = 2**53 - 1
+SCOPES = ("all", "week", "today")
+ALL_TIME = "all"
+BOARD_SEPARATOR = "\x1f"
 
+# One row of `best` per player, leaderboard and period, holding that player's
+# best score there. `best_order` keeps each leaderboard sorted, so listing the
+# top of one reads only the rows listed. The row for the period "all" also
+# carries what is needed to refuse repeated and too-frequent posts.
 SCHEMA = """
 CREATE TABLE IF NOT EXISTS players (
     id TEXT PRIMARY KEY,
     key TEXT NOT NULL,
     name TEXT NOT NULL,
     created REAL NOT NULL,
-    address TEXT NOT NULL
-);
-CREATE TABLE IF NOT EXISTS scores (
-    player TEXT NOT NULL REFERENCES players(id),
+    address TEXT NOT NULL,
+    last_sent REAL NOT NULL DEFAULT 0
+) WITHOUT ROWID;
+CREATE INDEX IF NOT EXISTS players_address ON players (address, created);
+CREATE TABLE IF NOT EXISTS boards (
     game TEXT NOT NULL,
     version TEXT NOT NULL,
     category TEXT NOT NULL,
+    PRIMARY KEY (game, version, category)
+) WITHOUT ROWID;
+CREATE TABLE IF NOT EXISTS best (
+    board TEXT NOT NULL,
+    period TEXT NOT NULL,
+    player TEXT NOT NULL,
     value INTEGER NOT NULL,
     context INTEGER NOT NULL,
-    time REAL NOT NULL
-);
-CREATE INDEX IF NOT EXISTS scores_board ON scores (game, version, category, time);
-CREATE TABLE IF NOT EXISTS nonces (
-    player TEXT NOT NULL,
-    nonce TEXT NOT NULL,
     time REAL NOT NULL,
-    PRIMARY KEY (player, nonce)
-);
+    last_sent REAL NOT NULL DEFAULT 0,
+    last_time REAL NOT NULL DEFAULT 0,
+    window_start REAL NOT NULL DEFAULT 0,
+    window_count INTEGER NOT NULL DEFAULT 0,
+    PRIMARY KEY (board, period, player)
+) WITHOUT ROWID;
+CREATE INDEX IF NOT EXISTS best_order ON best (board, period, value DESC, time, player, context);
+CREATE INDEX IF NOT EXISTS best_player ON best (player);
 """
 
 
@@ -76,8 +95,13 @@ def clean_name(name):
 
 def text_field(body, field):
     value = body.get(field)
-    if not isinstance(value, str) or not value or len(value) > MAX_ID_LENGTH:
-        raise Refused(400, f"{field} is missing or too long")
+    if (
+        not isinstance(value, str)
+        or not value
+        or len(value) > MAX_ID_LENGTH
+        or re.search(r"[\x00-\x1f\x7f]", value)
+    ):
+        raise Refused(400, f"{field} is missing, too long or has control characters")
     return value
 
 
@@ -86,6 +110,18 @@ def integer_field(body, field, minimum, maximum):
     if isinstance(value, bool) or not isinstance(value, int) or not minimum <= value <= maximum:
         raise Refused(400, f"{field} is not a whole number in range")
     return value
+
+
+def week_of(when):
+    """The ISO week of a time, in UTC, as text that sorts by date."""
+    year, week, _ = datetime.datetime.fromtimestamp(when, datetime.timezone.utc).isocalendar()
+    return f"{year}-W{week:02d}"
+
+
+def period_of(scope, when):
+    if scope not in SCOPES:
+        raise Refused(400, "scope must be all, week or today")
+    return ALL_TIME if scope == "all" else week_of(when)
 
 
 class Scores:
@@ -111,13 +147,17 @@ class Scores:
             player = secrets.token_hex(8)
             key = secrets.token_hex(32)
             self.database.execute(
-                "INSERT INTO players VALUES (?, ?, ?, ?, ?)", (player, key, name, now, address)
+                "INSERT INTO players (id, key, name, created, address) VALUES (?, ?, ?, ?, ?)",
+                (player, key, name, now, address),
             )
         return {"player_id": player, "key": key, "name": name}
 
     def signed_body(self, raw, player, signature):
-        """Parse a request body after checking who signed it."""
-        row = self.database.execute("SELECT key FROM players WHERE id = ?", (player,)).fetchone()
+        """Parse a request body after checking who signed it and when.
+        Returns the body and the time the player's last request was sent."""
+        row = self.database.execute(
+            "SELECT key, last_sent FROM players WHERE id = ?", (player,)
+        ).fetchone()
         if row is None:
             raise Refused(401, "unknown player")
         expected = hmac.new(bytes.fromhex(row[0]), raw, hashlib.sha256).hexdigest()
@@ -126,122 +166,169 @@ class Scores:
         body = json.loads(raw)
         if not isinstance(body, dict):
             raise Refused(400, "the body must be a JSON object")
-        now = time.time()
         sent = body.get("sent")
-        if not isinstance(sent, (int, float)) or abs(now - sent) > self.limits.clock_tolerance:
+        if isinstance(sent, bool) or not isinstance(sent, (int, float)):
+            raise Refused(400, "sent is missing")
+        if abs(time.time() - sent) > self.limits.clock_tolerance:
             raise Refused(400, "the request is too old or the clocks disagree")
-        nonce = text_field(body, "nonce")
-        with self.database:
-            self.database.execute(
-                "DELETE FROM nonces WHERE time < ?", (now - 2 * self.limits.clock_tolerance,)
-            )
-            try:
-                self.database.execute("INSERT INTO nonces VALUES (?, ?, ?)", (player, nonce, now))
-            except sqlite3.IntegrityError:
-                raise Refused(409, "this request was already received") from None
+        return body, row[1]
+
+    def account_request(self, raw, player, signature):
+        """A signed request about the player's account. Each must have been
+        sent later than the one before, so a captured one cannot be reused."""
+        body, last_sent = self.signed_body(raw, player, signature)
+        if body["sent"] <= last_sent:
+            raise Refused(409, "this request was already received")
         return body
 
     def rename(self, raw, player, signature):
-        body = self.signed_body(raw, player, signature)
+        body = self.account_request(raw, player, signature)
         name = clean_name(body.get("name"))
         with self.database:
-            self.database.execute("UPDATE players SET name = ? WHERE id = ?", (name, player))
+            self.database.execute(
+                "UPDATE players SET name = ?, last_sent = ? WHERE id = ?",
+                (name, body["sent"], player),
+            )
         return {"name": name}
 
     def forget(self, raw, player, signature):
-        self.signed_body(raw, player, signature)
-        with self.database:
-            self.database.execute("DELETE FROM scores WHERE player = ?", (player,))
-            self.database.execute("DELETE FROM nonces WHERE player = ?", (player,))
-            self.database.execute("DELETE FROM players WHERE id = ?", (player,))
+        self.account_request(raw, player, signature)
+        self.forget_by_operator(player)
         return {"forgotten": True}
 
     def forget_by_operator(self, player):
         """Delete a player and their scores. Returns whether there was one."""
         with self.database:
-            self.database.execute("DELETE FROM scores WHERE player = ?", (player,))
-            self.database.execute("DELETE FROM nonces WHERE player = ?", (player,))
+            self.database.execute("DELETE FROM best WHERE player = ?", (player,))
             return self.database.execute("DELETE FROM players WHERE id = ?", (player,)).rowcount > 0
 
+    def prune(self, weeks_to_keep):
+        """Delete the weekly leaderboards older than so many weeks."""
+        oldest = week_of(time.time() - weeks_to_keep * 7 * 24 * 3600)
+        with self.database:
+            return self.database.execute(
+                "DELETE FROM best WHERE period <> ? AND period < ?", (ALL_TIME, oldest)
+            ).rowcount
+
     def submit(self, raw, player, signature):
-        body = self.signed_body(raw, player, signature)
+        body, _ = self.signed_body(raw, player, signature)
         game = text_field(body, "game")
         version = text_field(body, "version")
         category = text_field(body, "category")
-        value = integer_field(body, "value", 0, min(INT64_MAX, self.limits.max_score))
-        context = integer_field(body, "context", 0, INT64_MAX)
+        value = integer_field(body, "value", 0, min(MAX_INTEGER, self.limits.max_score))
+        context = integer_field(body, "context", 0, MAX_INTEGER)
+        sent = body["sent"]
         now = time.time()
+        board = BOARD_SEPARATOR.join((game, version, category))
+        week = week_of(now)
+        limits = self.limits
+
         with self.database:
-            last, in_hour = self.database.execute(
-                "SELECT MAX(time), SUM(time > ?) FROM scores WHERE player = ? AND game = ?"
-                " AND version = ? AND category = ?",
-                (now - 3600, player, game, version, category),
+            all_time = self.database.execute(
+                "SELECT value, last_sent, last_time, window_start, window_count FROM best"
+                " WHERE board = ? AND period = ? AND player = ?",
+                (board, ALL_TIME, player),
             ).fetchone()
-            if last is not None and now - last < self.limits.min_seconds_between_scores:
-                raise Refused(429, "scores are arriving faster than rounds can be played")
-            if (in_hour or 0) >= self.limits.scores_per_hour:
-                raise Refused(429, "too many scores this hour")
-            self.database.execute(
-                "INSERT INTO scores VALUES (?, ?, ?, ?, ?, ?, ?)",
-                (player, game, version, category, value, context, now),
-            )
-        board = self.board(game, version, category, "all", MAX_SCORES_PER_REQUEST)
-        rank = next((entry["rank"] for entry in board if entry["player_id"] == player), None)
-        return {"accepted": True, "rank": rank}
+            this_week = self.database.execute(
+                "SELECT value FROM best WHERE board = ? AND period = ? AND player = ?",
+                (board, week, player),
+            ).fetchone()
+
+            window_start, window_count = now, 0
+            if all_time is not None:
+                best, last_sent, last_time, window_start, window_count = all_time
+                if sent <= last_sent:
+                    raise Refused(409, "this request was already received")
+                if now - last_time < limits.min_seconds_between_scores:
+                    raise Refused(429, "scores are arriving faster than rounds can be played")
+                if now - window_start >= 3600:
+                    window_start, window_count = now, 0
+                if window_count >= limits.scores_per_hour:
+                    raise Refused(429, "too many scores this hour")
+            window_count += 1
+
+            is_best = all_time is None or value > all_time[0]
+            if all_time is None:
+                self.database.execute(
+                    "INSERT OR IGNORE INTO boards (game, version, category) VALUES (?, ?, ?)",
+                    (game, version, category),
+                )
+                self.database.execute(
+                    "INSERT INTO best (board, period, player, value, context, time, last_sent,"
+                    " last_time, window_start, window_count) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)",
+                    (board, ALL_TIME, player, value, context, now, sent, now, window_start, 1),
+                )
+            elif is_best:
+                self.database.execute(
+                    "UPDATE best SET value = ?, context = ?, time = ?, last_sent = ?, last_time = ?,"
+                    " window_start = ?, window_count = ?"
+                    " WHERE board = ? AND period = ? AND player = ? AND last_sent < ?",
+                    (value, context, now, sent, now, window_start, window_count)
+                    + (board, ALL_TIME, player, sent),
+                )
+            else:
+                self.database.execute(
+                    "UPDATE best SET last_sent = ?, last_time = ?, window_start = ?,"
+                    " window_count = ?"
+                    " WHERE board = ? AND period = ? AND player = ? AND last_sent < ?",
+                    (sent, now, window_start, window_count, board, ALL_TIME, player, sent),
+                )
+
+            if this_week is None:
+                self.database.execute(
+                    "INSERT OR IGNORE INTO best (board, period, player, value, context, time)"
+                    " VALUES (?, ?, ?, ?, ?, ?)",
+                    (board, week, player, value, context, now),
+                )
+            elif value > this_week[0]:
+                self.database.execute(
+                    "UPDATE best SET value = ?, context = ?, time = ?"
+                    " WHERE board = ? AND period = ? AND player = ? AND value < ?",
+                    (value, context, now, board, week, player, value),
+                )
+        return {"accepted": True, "best": is_best}
 
     def boards(self, game, version):
         """The leaderboards of a game version that have scores."""
         rows = self.database.execute(
-            "SELECT category, COUNT(DISTINCT player), MAX(time) FROM scores"
-            " WHERE game = ? AND version = ? GROUP BY category ORDER BY category",
+            "SELECT category FROM boards WHERE game = ? AND version = ? ORDER BY category",
             (game, version),
         ).fetchall()
-        return [
-            {"category": category, "players": players, "latest": latest}
-            for category, players, latest in rows
-        ]
+        return [{"category": category} for (category,) in rows]
 
-    def board(self, game, version, category, scope, limit):
-        """The best score of each player. Without a category, the one of this
-        game version that was posted to most recently."""
-        if scope not in SCOPES:
-            raise Refused(400, "scope must be all, week or today")
-        since = 0 if SCOPES[scope] is None else time.time() - SCOPES[scope]
-        if category is None:
-            latest = self.database.execute(
-                "SELECT category FROM scores WHERE game = ? AND version = ?"
-                " ORDER BY time DESC LIMIT 1",
-                (game, version),
-            ).fetchone()
-            if latest is None:
-                return []
-            category = latest[0]
+    def board(self, game, version, category, scope, limit, player):
+        """The best scores of a leaderboard, and the asking player's own if
+        it is not among them."""
+        board = BOARD_SEPARATOR.join((game, version, category))
+        period = period_of(scope, time.time())
         rows = self.database.execute(
-            "SELECT scores.player, players.name, scores.value, scores.context, scores.time"
-            " FROM scores JOIN players ON players.id = scores.player"
-            " WHERE game = ? AND version = ? AND category = ? AND scores.time >= ?"
-            " ORDER BY scores.value DESC, scores.time ASC",
-            (game, version, category, since),
+            "SELECT best.player, players.name, best.value, best.context, best.time"
+            " FROM best INDEXED BY best_order JOIN players ON players.id = best.player"
+            " WHERE best.board = ? AND best.period = ?"
+            " ORDER BY best.value DESC, best.time ASC LIMIT ?",
+            (board, period, limit),
         ).fetchall()
-        best = []
-        seen = set()
-        for player, name, value, context, when in rows:
-            if player in seen:
-                continue
-            seen.add(player)
-            best.append(
-                {
-                    "rank": len(best) + 1,
-                    "player_id": player,
-                    "name": name,
-                    "value": value,
-                    "context": context,
-                    "time": when,
-                }
-            )
-            if len(best) >= limit:
-                break
-        return best
+        scores = [
+            {
+                "rank": rank,
+                "player_id": row[0],
+                "name": row[1],
+                "value": row[2],
+                "context": row[3],
+                "time": row[4],
+            }
+            for rank, row in enumerate(rows, start=1)
+        ]
+        own = None
+        if player and all(entry["player_id"] != player for entry in scores):
+            row = self.database.execute(
+                "SELECT value, context, time FROM best"
+                " WHERE board = ? AND period = ? AND player = ?",
+                (board, period, player),
+            ).fetchone()
+            if row is not None:
+                own = {"player_id": player, "value": row[0], "context": row[1], "time": row[2]}
+        return {"scores": scores, "own": own}
 
 
 class Handler(BaseHTTPRequestHandler):
@@ -278,14 +365,14 @@ class Handler(BaseHTTPRequestHandler):
 
             def board():
                 limit = max(1, min(MAX_SCORES_PER_REQUEST, int(query.get("limit", "25"))))
-                entries = scores.board(
+                return scores.board(
                     text_field(query, "game"),
                     text_field(query, "version"),
-                    text_field(query, "category") if "category" in query else None,
+                    text_field(query, "category"),
                     query.get("scope", "all"),
                     limit,
+                    query.get("player"),
                 )
-                return {"scores": entries}
 
             self.handle_request(board)
         elif url.path == "/v1/boards":
@@ -330,7 +417,7 @@ def main():
     parser.add_argument("--port", type=int, default=8787)
     parser.add_argument("--database", default="scores.sqlite3")
     parser.add_argument("--quiet", action="store_true", help="do not log requests")
-    parser.add_argument("--max-score", type=int, default=INT64_MAX)
+    parser.add_argument("--max-score", type=int, default=MAX_INTEGER)
     parser.add_argument("--min-seconds-between-scores", type=float, default=5.0)
     parser.add_argument("--scores-per-hour", type=int, default=240)
     parser.add_argument("--registrations-per-hour", type=int, default=20)
@@ -340,11 +427,20 @@ def main():
         metavar="PLAYER_ID",
         help="delete this player and their scores from the database, then exit",
     )
+    parser.add_argument(
+        "--prune",
+        metavar="WEEKS",
+        type=int,
+        help="delete weekly leaderboards older than this many weeks, then exit",
+    )
     limits = parser.parse_args()
 
     if limits.forget:
         found = Scores(limits.database, limits).forget_by_operator(limits.forget)
         print("Deleted." if found else "There is no such player.")
+        return
+    if limits.prune is not None:
+        print(f"Deleted {Scores(limits.database, limits).prune(limits.prune)} weekly scores.")
         return
 
     server = ThreadingHTTPServer((limits.host, limits.port), Handler)
