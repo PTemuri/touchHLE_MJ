@@ -32,8 +32,10 @@ use crate::objc::{
     ClassExports, HostObject, NSZonePtr, SEL,
 };
 use crate::{impl_HostObject_with_superclass, Environment};
+use std::collections::hash_map::DefaultHasher;
 use std::collections::hash_map::Entry;
 use std::collections::HashMap;
+use std::hash::BuildHasherDefault;
 
 /// Alias for the return type of the `hash` method of the `NSObject` protocol.
 type Hash = NSUInteger;
@@ -47,7 +49,9 @@ pub(super) struct DictionaryHostObject {
     /// hash-map, which is not ideally efficient. :)
     /// The keys are the hash values, the values are a list of key-value pairs
     /// where the keys have the same hash value.
-    pub(super) map: HashMap<Hash, Vec<(id, id)>>,
+    /// The hasher is a fixed one rather than Rust's randomly seeded default,
+    /// so that the order of enumeration is the same on every run.
+    pub(super) map: HashMap<Hash, Vec<(id, id)>, BuildHasherDefault<DefaultHasher>>,
     pub(super) count: NSUInteger,
 }
 impl HostObject for DictionaryHostObject {}
