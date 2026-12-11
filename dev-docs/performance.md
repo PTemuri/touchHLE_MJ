@@ -61,7 +61,7 @@ After the change no single function stands out. The largest are message dispatch
 
 ## Stage 6 dependency updates
 
-SDL 2.26.4 to 2.32.10, OpenAL Soft to 1.25.2 and the Android build to SDK 37 ([dependencies.md](dependencies.md)). CPU time in seconds, stage 5 build and stage 6 build replayed alternately in one session, two replays each:
+SDL 2.26.4 to 2.32.10, OpenAL Soft to 1.25.2 (later 1.24.3, which has the same default resampler, see [dependencies.md](dependencies.md)) and the Android build to SDK 37 ([dependencies.md](dependencies.md)). CPU time in seconds, stage 5 build and stage 6 build replayed alternately in one session, two replays each:
 
 | Build | Stage 5 | Stage 6 | Change |
 | --- | --- | --- | --- |

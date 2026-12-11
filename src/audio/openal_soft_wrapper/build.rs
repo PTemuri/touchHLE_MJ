@@ -40,6 +40,13 @@ fn main() {
         }
         build.out_dir(out_dir);
 
+        // The fmt library bundled with OpenAL Soft 1.24.3 uses malloc without
+        // including <cstdlib>, which the NDK's C++ library no longer includes
+        // for it.
+        if os.eq_ignore_ascii_case("android") {
+            build.cxxflag("-include cstdlib");
+        }
+
         build.define("LIBTYPE", "STATIC");
 
         // Don't build extras, we don't need them and they can encounter issues
