@@ -339,7 +339,7 @@ class LibraryActivity : Activity() {
         content.addView(caption("Score server address"))
         val server = EditText(this).apply {
             setText(library.scoreServer)
-            hint = "http://192.168.1.20:8787"
+            hint = "https://scores.example.workers.dev"
             inputType = InputType.TYPE_CLASS_TEXT or InputType.TYPE_TEXT_VARIATION_URI
             setSingleLine(true)
         }
@@ -368,8 +368,9 @@ class LibraryActivity : Activity() {
             .show()
         dialog.getButton(AlertDialog.BUTTON_POSITIVE).setOnClickListener {
             val address = server.text.toString().trim().trimEnd('/')
-            if (address.isNotEmpty() && (!address.startsWith("http://") || address.contains(' '))) {
-                server.error = "The address must start with http:// and have no spaces"
+            val hasScheme = address.startsWith("http://") || address.startsWith("https://")
+            if (address.isNotEmpty() && (!hasScheme || address.contains(' '))) {
+                server.error = "The address must start with http:// or https:// and have no spaces"
             } else {
                 library.scoreServer = address
                 library.playerName = name.text.toString()
