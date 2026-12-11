@@ -133,7 +133,9 @@ fn objc_enumerationMutation(_env: &mut Environment, object: id) {
 pub const DYLIB: HostDylib = HostDylib {
     path: "/usr/lib/libobjc.A.dylib",
     aliases: &["/usr/lib/libobjc.dylib"],
-    class_exports: &[],
+    // The block classes belong to libSystem, but a library with classes
+    // needs `__objc_empty_cache`, which is exported here.
+    class_exports: &[crate::libc::blocks::CLASSES],
     constant_exports: &[CONSTANTS],
     function_exports: &[FUNCTIONS],
 };
