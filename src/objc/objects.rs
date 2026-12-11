@@ -150,12 +150,28 @@ impl<T: HostObject> AnyHostObject for T {
 pub struct TrivialHostObject;
 impl HostObject for TrivialHostObject {}
 
+/// Return addresses of the guest code that sent a message, innermost first.
+/// Unused entries are zero.
+pub type CallSite = [u32; 4];
+
+/// Where an object was allocated and released, as far as is known.
+#[derive(Default, Clone, Copy)]
+pub struct ObjectHistory {
+    pub allocated: Option<CallSite>,
+    pub released: Option<CallSite>,
+}
+
 /// See [super::ObjC::enable_zombies].
 #[derive(Default)]
 pub(super) struct Zombies {
-    classes: HashMap<id, String>,
+    classes: HashMap<id, (String, ObjectHistory)>,
     /// Oldest first.
     order: VecDeque<id>,
+    /// Histories of objects that are still alive.
+    histories: HashMap<id, ObjectHistory>,
+    /// The guest code whose call into the host is in progress, see
+    /// [super::ObjC::set_call_site].
+    call_site: Option<CallSite>,
 }
 impl Zombies {
     /// The memory of older zombies is released, so that an app that
@@ -183,6 +199,13 @@ impl super::ObjC {
         let ptr: MutPtr<objc_object> = mem.alloc(instance_size).cast();
         mem.write(ptr, guest_object);
         assert!(!self.objects.contains_key(&ptr));
+        if let Some(zombies) = &mut self.zombies {
+            let history = ObjectHistory {
+                allocated: zombies.call_site,
+                released: None,
+            };
+            zombies.histories.insert(ptr, history);
+        }
         self.objects.insert(
             ptr,
             HostObjectEntry {
@@ -353,6 +376,10 @@ impl super::ObjC {
         };
         if refcount.get() == 1 {
             entry.refcount = None;
+            if let Some(zombies) = &mut self.zombies {
+                let call_site = zombies.call_site;
+                zombies.histories.entry(object).or_default().released = call_site;
+            }
             true
         } else {
             *refcount = NonZeroU32::new(refcount.get() - 1).unwrap();
@@ -392,7 +419,11 @@ impl super::ObjC {
             mem.free(object.cast());
             return;
         };
-        zombies.classes.insert(object, class_name);
+        let mut history = zombies.histories.remove(&object).unwrap_or_default();
+        if history.released.is_none() {
+            history.released = zombies.call_site;
+        }
+        zombies.classes.insert(object, (class_name, history));
         zombies.order.push_back(object);
         if zombies.order.len() > Zombies::LIMIT {
             let oldest = zombies.order.pop_front().unwrap();
@@ -406,10 +437,23 @@ impl super::ObjC {
         self.zombies = Some(Zombies::default());
     }
 
-    /// If `object` is a zombie, the name of the class it had.
-    pub fn zombie_class_name(&self, object: id) -> Option<&str> {
-        let class_name = self.zombies.as_ref()?.classes.get(&object)?;
-        Some(class_name)
+    pub fn zombies_enabled(&self) -> bool {
+        self.zombies.is_some()
+    }
+
+    /// Note which guest code has called into the host, so that objects
+    /// allocated and released until the call returns can be attributed to it.
+    /// Only used with zombies.
+    pub fn set_call_site(&mut self, call_site: Option<CallSite>) {
+        if let Some(zombies) = &mut self.zombies {
+            zombies.call_site = call_site;
+        }
+    }
+
+    /// If `object` is a zombie, the name of the class it had and its history.
+    pub fn zombie_info(&self, object: id) -> Option<(&str, ObjectHistory)> {
+        let (class_name, history) = self.zombies.as_ref()?.classes.get(&object)?;
+        Some((class_name, *history))
     }
 }
 

@@ -1078,6 +1078,50 @@ impl ObjC {
         superclass
     }
 
+    /// Describe a guest code address by the Objective-C method it is most
+    /// likely in: the nearest method of a loaded class that starts at or
+    /// before it.
+    pub fn describe_guest_address(&self, address: u32, mem: &Mem) -> String {
+        const FURTHEST: u32 = 0x10000;
+        let target = address & !1;
+        let mut best: Option<(u32, char, &str, SEL)> = None;
+        for &class in self.classes.values() {
+            for (class, kind) in [(class, '-'), (Self::read_isa(class, mem), '+')] {
+                let Some(host_object) = self.get_host_object(class) else {
+                    continue;
+                };
+                let Some(ClassHostObject { name, methods, .. }) =
+                    host_object.as_any().downcast_ref()
+                else {
+                    continue;
+                };
+                for (&selector, imp) in methods {
+                    let IMP::Guest(function) = imp else {
+                        continue;
+                    };
+                    let start = function.addr_without_thumb_bit();
+                    if start <= target
+                        && target - start < FURTHEST
+                        && best.is_none_or(|(best_start, ..)| start > best_start)
+                    {
+                        best = Some((start, kind, name, selector));
+                    }
+                }
+            }
+        }
+        match best {
+            Some((start, kind, class_name, selector)) => format!(
+                "{:#x} ({}[{} {}]+{:#x})",
+                address,
+                kind,
+                class_name,
+                selector.as_str(mem),
+                target - start
+            ),
+            None => format!("{address:#x}"),
+        }
+    }
+
     pub fn try_get_class_name(&self, class: Class) -> Option<&str> {
         let host_object = self.get_host_object(class)?;
         if let Some(ClassHostObject { name, .. }) = host_object.as_any().downcast_ref() {

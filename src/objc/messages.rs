@@ -11,6 +11,7 @@
 //! - Mike Ash's [objc_msgSend's New Prototype](https://www.mikeash.com/pyblog/objc_msgsends-new-prototype.html)
 //! - Peter Steinberger's [Calling Super at Runtime in Swift](https://steipete.com/posts/calling-super-at-runtime/) explains `objc_msgSendSuper2`
 
+use super::objects::CallSite;
 use super::{id, nil, Class, ObjC, IMP, SEL};
 use crate::abi::{CallFromHost, GuestRet};
 use crate::environment::ThreadId;
@@ -215,12 +216,23 @@ fn objc_msgSend_inner(
         return;
     }
 
-    if let Some(class_name) = env.objc.zombie_class_name(receiver) {
+    if let Some((class_name, history)) = env.objc.zombie_info(receiver) {
+        let describe = |call_site: Option<CallSite>| match call_site {
+            None => "an unknown place".to_string(),
+            Some(call_site) => call_site
+                .iter()
+                .take_while(|&&address| address != 0)
+                .map(|&address| env.objc.describe_guest_address(address, &env.mem))
+                .collect::<Vec<_>>()
+                .join(", called from "),
+        };
         panic!(
-            "Message \"{}\" sent to deallocated object {:?} of class \"{}\"",
+            "Message \"{}\" sent to deallocated object {:?} of class \"{}\". It was allocated at {} and released at {}.",
             selector.as_str(&env.mem),
             receiver,
-            class_name
+            class_name,
+            describe(history.allocated),
+            describe(history.released),
         );
     }
 

@@ -956,6 +956,33 @@ impl Environment {
         )
     }
 
+    /// Return addresses of the guest code that called the current host
+    /// function and of its callers, innermost first, as far as the frame
+    /// pointers lead. `None` if it was called from host code.
+    pub fn guest_call_site(&self) -> Option<[u32; 4]> {
+        let regs = self.cpu.regs();
+        let return_to_host = self.dyld.return_to_host_routine().addr_with_thumb_bit();
+        if regs[cpu::Cpu::LR] == return_to_host {
+            return None;
+        }
+        let stack = self.threads[self.current_thread].stack.clone()?;
+        let mut site = [0; 4];
+        site[0] = regs[cpu::Cpu::LR];
+        let mut fp = regs[abi::FRAME_POINTER];
+        for entry in site.iter_mut().skip(1) {
+            if !stack.contains(&fp) || !stack.contains(&fp.wrapping_add(7)) {
+                break;
+            }
+            let lr = self.mem.read(mem::ConstPtr::<u32>::from_bits(fp + 4));
+            if lr == return_to_host {
+                break;
+            }
+            *entry = lr;
+            fp = self.mem.read(mem::ConstPtr::<u32>::from_bits(fp));
+        }
+        Some(site)
+    }
+
     pub fn stack_for_longjmp(&self, mut lr: u32, fp: u32) -> Vec<u32> {
         let stack_range = self.threads[self.current_thread].stack.clone().unwrap();
         let mut frames = Vec::new();
@@ -1624,7 +1651,15 @@ impl Environment {
                             svc_pc,
                             svc,
                         ) {
+                            let zombies = self.objc.zombies_enabled();
+                            if zombies {
+                                let call_site = self.guest_call_site();
+                                self.objc.set_call_site(call_site);
+                            }
                             f.call_from_guest(self);
+                            if zombies {
+                                self.objc.set_call_site(None);
+                            }
                             if let Some(len) = self.options.zero_stack_after_guest_to_host_call {
                                 log_once!("Applying zeroing of stack after guest to host call.");
                                 let start = self.cpu.regs()[cpu::Cpu::SP] - len;
