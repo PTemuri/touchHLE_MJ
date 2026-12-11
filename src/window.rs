@@ -988,11 +988,11 @@ impl Window {
         let now = Instant::now();
         self.frame_counter.set(self.frame_counter.get() + 1);
         self.input_query_counter.set(0);
-        if let (Some(replayer), Some(last)) = (
-            self.input_replayer.borrow_mut().as_mut(),
-            self.last_frame_presented.get(),
-        ) {
-            replayer.frame_presented(now.duration_since(last).as_secs_f32());
+        if let Some(replayer) = self.input_replayer.borrow_mut().as_mut() {
+            match self.last_frame_presented.get() {
+                Some(last) => replayer.frame_presented(now.duration_since(last).as_secs_f32()),
+                None => replayer.first_frame_presented(),
+            }
         }
         self.last_frame_presented.set(Some(now));
     }

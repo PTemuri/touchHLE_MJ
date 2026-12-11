@@ -258,6 +258,23 @@ impl Recorder {
     }
 }
 
+/// CPU time used by all threads of this process so far.
+#[cfg(unix)]
+fn process_cpu_time() -> Option<Duration> {
+    let mut usage: libc::rusage = unsafe { std::mem::zeroed() };
+    if unsafe { libc::getrusage(libc::RUSAGE_SELF, &mut usage) } != 0 {
+        return None;
+    }
+    let time = |t: libc::timeval| {
+        Duration::from_secs(t.tv_sec as u64) + Duration::from_micros(t.tv_usec as u64)
+    };
+    Some(time(usage.ru_utime) + time(usage.ru_stime))
+}
+#[cfg(not(unix))]
+fn process_cpu_time() -> Option<Duration> {
+    None
+}
+
 pub struct Replayer {
     clock_start: Duration,
     touches: VecDeque<(Stamp, TouchPhase, HashMap<FingerId, Coords>)>,
@@ -265,6 +282,8 @@ pub struct Replayer {
     current_acceleration: Acceleration,
     end_frame: u64,
     frame_times: Vec<f32>,
+    /// CPU time the process had used when the first frame was presented.
+    cpu_time_at_start: Option<Duration>,
     summary_taken: bool,
 }
 impl Replayer {
@@ -308,6 +327,7 @@ impl Replayer {
             current_acceleration: (0.0, 0.0, -1.0),
             end_frame: end_frame.unwrap_or(last_frame + FRAMES_AFTER_LAST_INPUT),
             frame_times: Vec::new(),
+            cpu_time_at_start: None,
             summary_taken: false,
         })
     }
@@ -345,6 +365,10 @@ impl Replayer {
         self.frame_times.push(seconds_since_last_frame);
     }
 
+    pub fn first_frame_presented(&mut self) {
+        self.cpu_time_at_start = process_cpu_time();
+    }
+
     /// Whether [Replayer::take_summary] has reported the end of the replay.
     pub fn has_ended(&self) -> bool {
         self.summary_taken
@@ -367,13 +391,18 @@ impl Replayer {
                 .copied()
                 .unwrap_or(0.0)
         };
+        let cpu_time = match (self.cpu_time_at_start, process_cpu_time()) {
+            (Some(start), Some(end)) => format!(", CPU time {:.1} s", (end - start).as_secs_f32()),
+            _ => String::new(),
+        };
         Some(format!(
-            "Replay finished: {} frames in {:.1} s, frame time average {:.1} ms, 95th percentile {:.1} ms, longest {:.1} ms, {} Objective-C messages",
+            "Replay finished: {} frames in {:.1} s, frame time average {:.1} ms, 95th percentile {:.1} ms, longest {:.1} ms{}, {} Objective-C messages",
             frame,
             total,
             total / count as f32 * 1000.0,
             percentile(95) * 1000.0,
             times.last().copied().unwrap_or(0.0) * 1000.0,
+            cpu_time,
             objc_messages_sent,
         ))
     }
