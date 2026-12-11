@@ -6,6 +6,7 @@
 package org.touchhle.android
 
 class GameOptions(
+    var device: String = "",
     var orientation: String = "",
     var scale: Int = 1,
     var networkAccess: Boolean = false,
@@ -13,6 +14,9 @@ class GameOptions(
 ) {
     fun text(): String {
         val options = ArrayList<String>()
+        if (device.isNotEmpty()) {
+            options.add(device)
+        }
         if (orientation.isNotEmpty()) {
             options.add(orientation)
         }
@@ -28,6 +32,13 @@ class GameOptions(
 
     companion object {
         const val NETWORK_ACCESS = "--allow-network-access"
+        val DEVICES = listOf(
+            "" to "Chosen for the game",
+            "--device=iPhone" to "iPhone",
+            "--device=iPhone4" to "iPhone 4 (Retina)",
+            "--device=iPhone5" to "iPhone 5 (Retina, taller)",
+            "--device=iPad" to "iPad (universal apps)",
+        )
         val ORIENTATIONS = listOf(
             "" to "Chosen by the game",
             "--landscape-left" to "Landscape, turned left",
@@ -47,6 +58,7 @@ class GameOptions(
             for (option in text.trim().split(Regex("\\s+")).filter { it.isNotEmpty() }) {
                 val scale = option.removePrefix("--scale-hack=").toIntOrNull()
                 when {
+                    DEVICES.any { it.first == option && option.isNotEmpty() } -> options.device = option
                     ORIENTATIONS.any { it.first == option } -> options.orientation = option
                     option.startsWith("--scale-hack=") && SCALES.any { it.first == scale } ->
                         options.scale = scale!!

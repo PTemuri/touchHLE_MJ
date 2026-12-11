@@ -50,6 +50,31 @@ impl DeviceFamily {
         }
     }
 }
+/// The screen of an iPhone. iPads have one size, 768×1024 points at scale 1.
+#[derive(Copy, Clone, Debug, PartialEq, Eq)]
+pub enum Screen {
+    /// 320×480 points at scale 1, as before the iPhone 4.
+    Standard,
+    /// 320×480 points at scale 2, as on the iPhone 4.
+    Retina,
+    /// 320×568 points at scale 2, as on the iPhone 5.
+    Tall,
+}
+impl Screen {
+    pub fn portrait_size(self, family: DeviceFamily) -> (u32, u32) {
+        match (family, self) {
+            (DeviceFamily::iPhone, Screen::Tall) => (320, 568),
+            _ => family.portrait_size(),
+        }
+    }
+    pub fn scale(self, family: DeviceFamily) -> u32 {
+        match (family, self) {
+            (DeviceFamily::iPhone, Screen::Retina | Screen::Tall) => 2,
+            _ => 1,
+        }
+    }
+}
+
 impl TryFrom<u64> for DeviceFamily {
     type Error = ();
     fn try_from(value: u64) -> Result<Self, Self::Error> {
@@ -80,10 +105,11 @@ pub enum DeviceOrientation {
 }
 fn size_for_orientation(
     family: DeviceFamily,
+    screen: Screen,
     orientation: DeviceOrientation,
     scale_hack: NonZeroU32,
 ) -> (u32, u32) {
-    let (width, height) = family.portrait_size();
+    let (width, height) = screen.portrait_size(family);
     let scale_hack = scale_hack.get();
     match orientation {
         DeviceOrientation::Portrait => (width * scale_hack, height * scale_hack),
@@ -243,6 +269,7 @@ pub struct Window {
     internal_gl_ins: Option<Box<dyn GLESContext>>,
     splash_image: Option<Image>,
     device_family: DeviceFamily,
+    screen: Screen,
     device_orientation: DeviceOrientation,
     controller_ctx: sdl2::GameControllerSubsystem,
     controllers: Vec<sdl2::controller::GameController>,
@@ -306,6 +333,7 @@ impl Window {
         // TODO: some apps specify their orientation in Info.plist, we could use
         // that here.
         let device_family = options.device_family.unwrap_or(DeviceFamily::iPhone);
+        let screen = options.screen.unwrap_or(Screen::Standard);
         let device_orientation = options.initial_orientation;
         let fullscreen = options.fullscreen;
 
@@ -332,7 +360,7 @@ impl Window {
             window
         } else {
             let (width, height) =
-                size_for_orientation(device_family, device_orientation, scale_hack);
+                size_for_orientation(device_family, screen, device_orientation, scale_hack);
             let window = video_ctx
                 .window(title, width, height)
                 .position_centered()
@@ -432,6 +460,7 @@ impl Window {
             internal_gl_ins: None,
             splash_image: launch_image,
             device_family,
+            screen,
             device_orientation,
             controller_ctx,
             controllers: Vec::new(),
@@ -493,6 +522,7 @@ impl Window {
             let (vx, vy, vw, vh) = if independent_of_viewport {
                 let (width, height) = size_for_orientation(
                     window.device_family,
+                    window.screen,
                     window.device_orientation,
                     NonZeroU32::new(1).unwrap(),
                 );
@@ -1419,7 +1449,12 @@ impl Window {
                 set_sdl2_orientation(new_orientation);
                 rotate_fullscreen_size(new_orientation, self.window.size())
             } else {
-                size_for_orientation(self.device_family, new_orientation, self.scale_hack)
+                size_for_orientation(
+                    self.device_family,
+                    self.screen,
+                    new_orientation,
+                    self.scale_hack,
+                )
             };
 
             // macOS quirk: when resizing the window, the new framebuffer's size
@@ -1471,6 +1506,16 @@ impl Window {
         self.device_family
     }
 
+    /// The screen's size in points, in portrait.
+    pub fn screen_portrait_size(&self) -> (u32, u32) {
+        self.screen.portrait_size(self.device_family)
+    }
+
+    /// Pixels per point on the screen.
+    pub fn screen_scale(&self) -> u32 {
+        self.screen.scale(self.device_family)
+    }
+
     /// Returns the current device orientation
     pub fn current_rotation(&self) -> DeviceOrientation {
         self.device_orientation
@@ -1483,6 +1528,7 @@ impl Window {
     pub fn size_unrotated_unscaled(&self) -> (u32, u32) {
         size_for_orientation(
             self.device_family,
+            self.screen,
             DeviceOrientation::Portrait,
             NonZeroU32::new(1).unwrap(),
         )
@@ -1494,8 +1540,12 @@ impl Window {
     /// The aspect ratio of this region always reflects the guest app's view of
     /// the world, but the scale and orientation might not.
     pub fn viewport(&self) -> (u32, u32, u32, u32) {
-        let (app_width, app_height) =
-            size_for_orientation(self.device_family, self.device_orientation, self.scale_hack);
+        let (app_width, app_height) = size_for_orientation(
+            self.device_family,
+            self.screen,
+            self.device_orientation,
+            self.scale_hack,
+        );
         if !self.fullscreen && !Self::rotatable_fullscreen() {
             return (0, 0, app_width, app_height);
         }

@@ -43,6 +43,19 @@ Device options:
 
         Accepted values are "iphone" and "ipad" respectively.
 
+    --device=...
+        Specifies the device to emulate, with its screen:
+
+        iPhone   320×480 points at scale 1, the original iPhone.
+        iPhone4  320×480 points at scale 2 (Retina), the iPhone 4.
+        iPhone5  320×568 points at scale 2, the iPhone 5.
+        iPad     768×1024 points at scale 1, for apps that support the iPad.
+
+        On a Retina screen, apps that ask for it draw at twice the resolution
+        and use their high-resolution images. If omitted, the iPhone 5 is
+        chosen for apps with an iPhone 5 launch image (Default-568h@2x.png)
+        and the original iPhone for the rest.
+
 Game controller options:
     --deadzone=...
         Configures the size of the \"dead zone\" for analog stick inputs.

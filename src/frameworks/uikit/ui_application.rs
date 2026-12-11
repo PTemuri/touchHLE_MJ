@@ -123,7 +123,7 @@ pub const CLASSES: ClassExports = objc_classes! {
 - (CGRect)statusBarFrame {
     const STATUS_BAR_HEIGHT: f32 = 20.0;
     let hidden = env.framework_state.uikit.ui_application.status_bar_hidden;
-    let (width, _height) = env.window().device_family().portrait_size();
+    let (width, _height) = env.window().screen_portrait_size();
     CGRect {
         origin: CGPoint { x: 0.0, y: 0.0 },
         size: if hidden {

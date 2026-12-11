@@ -373,6 +373,18 @@ impl Environment {
         };
         log!("{:?} device family is chosen.", device_family);
         options.device_family = Some(device_family);
+        // Apps with a launch image for the iPhone 5 can use its taller screen.
+        if options.screen.is_none() && device_family == DeviceFamily::iPhone {
+            let tall = fs.exists(&bundle.bundle_path().join("Default-568h@2x.png"));
+            options.screen = Some(if tall {
+                window::Screen::Tall
+            } else {
+                window::Screen::Standard
+            });
+        }
+        if let Some(screen) = options.screen {
+            log!("{:?} screen is chosen.", screen);
+        }
 
         let window = if options.headless {
             None

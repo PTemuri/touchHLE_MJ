@@ -90,8 +90,10 @@ pub const CLASSES: ClassExports = objc_classes! {
 }
 
 - (id)model {
-    // TODO: Hardcoded to iPhone for now
-    ns_string::get_static_str(env, "iPhone")
+    match env.window().device_family() {
+        DeviceFamily::iPhone => ns_string::get_static_str(env, "iPhone"),
+        DeviceFamily::iPad => ns_string::get_static_str(env, "iPad"),
+    }
 }
 - (id)localizedModel {
     // TODO: localization
@@ -99,8 +101,7 @@ pub const CLASSES: ClassExports = objc_classes! {
 }
 
 - (id)name {
-    // TODO: Hardcoded to iPhone for now
-    ns_string::get_static_str(env, "iPhone")
+    msg![env; this model]
 }
 
 - (id)systemName {

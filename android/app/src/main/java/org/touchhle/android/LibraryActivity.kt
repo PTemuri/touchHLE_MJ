@@ -338,6 +338,13 @@ class LibraryActivity : Activity() {
         val options = GameOptions.parse(library.options(game.key))
         val content = dialogContent()
 
+        content.addView(caption("Device"))
+        val device = spinner(
+            GameOptions.DEVICES.map { it.second },
+            GameOptions.DEVICES.indexOfFirst { it.first == options.device }
+        )
+        content.addView(device)
+
         content.addView(caption("Orientation at start"))
         val orientation = spinner(
             GameOptions.ORIENTATIONS.map { it.second },
@@ -386,6 +393,7 @@ class LibraryActivity : Activity() {
                 library.setOptions(
                     game.key,
                     GameOptions(
+                        GameOptions.DEVICES[device.selectedItemPosition].first,
                         GameOptions.ORIENTATIONS[orientation.selectedItemPosition].first,
                         GameOptions.SCALES[scale.selectedItemPosition].first,
                         network.isChecked,

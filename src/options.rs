@@ -6,7 +6,7 @@
 //! Parsing and management of user-configurable options, e.g. for input methods.
 
 use crate::gles::GLESImplementation;
-use crate::window::{DeviceFamily, DeviceOrientation};
+use crate::window::{DeviceFamily, DeviceOrientation, Screen};
 use std::collections::HashMap;
 use std::io::{BufRead, BufReader, Read};
 use std::net::{SocketAddr, ToSocketAddrs};
@@ -36,6 +36,7 @@ pub enum Button {
 pub struct Options {
     pub fullscreen: bool,
     pub device_family: Option<DeviceFamily>,
+    pub screen: Option<Screen>,
     pub initial_orientation: DeviceOrientation,
     pub scale_hack: NonZeroU32,
     pub deadzone: f32,
@@ -75,6 +76,7 @@ impl Default for Options {
         Options {
             fullscreen: false,
             device_family: None,
+            screen: None,
             initial_orientation: DeviceOrientation::Portrait,
             scale_hack: NonZeroU32::new(1).unwrap(),
             analog_stick_tilt_controls: true,
@@ -162,6 +164,16 @@ impl Options {
             let parsed =
                 DeviceFamily::try_from(value).map_err(|_| "Invalid device family".to_string())?;
             self.device_family = Some(parsed);
+        } else if let Some(value) = arg.strip_prefix("--device=") {
+            let (family, screen) = match value {
+                "iPhone" => (DeviceFamily::iPhone, Screen::Standard),
+                "iPhone4" => (DeviceFamily::iPhone, Screen::Retina),
+                "iPhone5" => (DeviceFamily::iPhone, Screen::Tall),
+                "iPad" => (DeviceFamily::iPad, Screen::Standard),
+                _ => return Err("Invalid device, use iPhone, iPhone4, iPhone5 or iPad".to_string()),
+            };
+            self.device_family = Some(family);
+            self.screen = Some(screen);
         } else if let Some(value) = arg.strip_prefix("--scale-hack=") {
             self.scale_hack = value
                 .parse()
