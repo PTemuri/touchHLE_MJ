@@ -1,35 +1,42 @@
-# What can be unlocked in Mega Jump today
+# Unlocking characters and worlds
 
-Mega Jump sells characters, worlds, stages, power-ups and wallpapers. In touchHLE_MJ the game runs as on a device that is offline and has no App Store, so some of that cannot be had. This page says, per version, what a player can unlock by playing, what is out of reach, and what it would take to reach it. It is research only: nothing in touchHLE_MJ changes the game's economy.
+Mega Jump sells characters, worlds, stages, power-ups and wallpapers. Some of them cost real money, and some are in the game but hidden by its store catalog. Since December 2026 (roadmap stage 12), touchHLE_MJ sells those characters and worlds for the game's own points, so that they can be had by playing. Everything else in the economy stays as the game shipped it.
+
+[unlockables.md](unlockables.md) lists every unlockable thing in each version, with its price and how it can be had now.
 
 ## How the game pays for things
 
-* **Coins** are picked up during a round. From 2.0.7 on, the Game Over screen turns them into **Mega Points**, the game's currency: in 12.0.0 a round with 115 coins gave 10 Mega Points, in 16.0.3 and later the score screen shows about one Mega Point for every ten coins. 2.0.7 gave nothing for 20 coins, so its rate is lower or has a threshold.
+* **Coins** are picked up during a round. 2.0.2 keeps them in a coin bank that it never spends. From 2.0.7 on, the Game Over screen turns them into **Mega Points**: in 12.0.0 a round with 115 coins gave 10 Mega Points, and in 16.0.3 and later the score screen shows about one Mega Point for every ten coins.
 * **Mega Point packs** are App Store purchases for real money. touchHLE has no App Store: the purchase fails as on a device that cannot reach it.
-* **Free Mega Points** came from offer walls and advertising (Tapjoy, Kiip, AdColony, Flurry), from entering a friend's "Mega Code" (2.0.7 and 12.0.0, checked on `megajump.net`), and in 17.0.4 from liking the game on Facebook. All of these need servers that are gone or SDKs that touchHLE replaces with fakes, so none of them pays out.
+* **Free Mega Points** came from offer walls and advertising (Tapjoy, Kiip, AdColony, Flurry), from a friend's "Mega Code" (2.0.7 and 12.0.0, checked on `megajump.net`), and in 17.0.4 from liking the game on Facebook. Their servers are gone, so none of them pays out.
 
-## Per version
+## What touchHLE_MJ changes
 
-| Version | Bought with Mega Points (reachable by playing) | Out of reach |
-|---|---|---|
-| 2.0 | Nothing is for sale. Redford is the only character. | — |
-| 2.0.2 | Nothing: there are no Mega Points yet. Bluto is free and unlocks at once (checked in play). | Rosie, Buster and Foxworthy are App Store purchases ("BUY"). |
-| 2.0.7 | The Extras: 10 characters besides Redford, stages 2 to 10, five power-ups and 14 wallpapers. The game's own text says Mega Points unlock them. | Mega Point packs; Mega Code rewards. |
-| 12.0.0 | The store: 15 characters besides Redford, stages 2 to 20, the power-ups in their regular, super, turbo and mega grades, and wallpapers. | Mega Point packs; "Earn free MP" offers; Mega Code rewards. |
-| 16.0.2, 16.0.3 | Everything in the store: 28 characters (1,500 each), 2 worlds, 40 stages, 32 power-ups, 10 pocket power-ups, 19 wallpapers. | Mega Point packs; "FREE MP!" offers. |
-| 17.0.4 | 29 characters, 4 worlds, 79 stages, power-ups, pocket power-ups, save-star impulses, 19 wallpapers. | Mega Point packs; "FREE MP!" offers; the Facebook "like" reward; 18 characters that the bundled catalog hides (seasonal and promotional ones: Frankenford, Santa Redford, Jack O' Rabbit and the rest). |
-| 20.0.0 | 17 characters, the world Prima, 80 stages, power-ups. | As 17.0.4, and 33 hidden characters and three hidden worlds (Magica, Eterna, Aeria). |
-| 21.0.4 | 21 characters, 4 worlds, 80 stages, power-ups. | As 17.0.4, and 29 hidden characters. |
+The option `--original-store` turns all of this off; on Android it is the check box "Sell locked characters and worlds for points" in each game's Options, which is ticked unless turned off.
 
-The counts for 16.0.x to 21.0.4 come from the store catalog that each build carries (`ofx_offline_config.zip`, read by OpenFeint's store add-on); the ones for 2.0.7 and 12.0.0 from the product identifiers in the game. In the catalogs, everything that is shown is priced in Mega Points; only the Mega Point packs are App Store products.
+* **2.0.2's paid characters.** Rosie, Buster and Foxworthy were App Store purchases. Their BUY button now asks "Buy Rosie?" and charges 15,000 coins from the coin bank; with fewer coins it says how many the bank holds. The game then unlocks the character as after a purchase, and keeps it.
+* **Hidden characters and worlds (17.0.4 to 21.0.4).** The bundled catalog marks them `"visible": "0"`. When the game asks the catalog for its characters or worlds, touchHLE shows the hidden ones whose pictures are in the app, at their catalog price. The catalog itself, and its checksum, are left alone.
 
-How long it takes: a character at 1,500 Mega Points is about 15,000 coins, which is around 130 rounds at the hundred-odd coins of an ordinary round. The stages sold in 16.0.x and later cost from 1,500 to more than 12,000 Mega Points each; buying all of them is several hundred thousand. That the stages also open by playing was not checked.
+Only 21.0.4 carries the pictures of its hidden characters (`dlc/payloads`), so it is the build where they appear: all 29. In 17.0.4 and 20.0.0 the pictures of hidden characters and worlds were downloads from the game's server, which is gone; those stay hidden, because they could not be shown or played. The same goes for some visible ones (Rolf, Slartie, Magica and others in 16.0.x to 20.0.0): they are listed but cannot be used.
+
+Checked on a Galaxy S22, with points earned in a recorded round and, because a character costs far more than one round earns, topped up through the game's own save for the test:
+
+* 2.0.2: Rosie bought for 15,000 coins (the bank went from 15,013 to 13), still unlocked after a restart; Buster refused with "Not enough coins".
+* 21.0.4: Razzle and Santa Redford, both hidden by the catalog, bought and still owned after a restart; Santa Redford cost 1,500 Mega Points (6,001 to 4,501, kept after the restart) and played a round.
+
+## Pricing rule
+
+* An item that cost real money gets the price later versions of the game charge for the same item in Mega Points, converted to the version's own currency at the game's rate. 2.0.2 has no Mega Points; 2.0.7 and later sell Rosie, Buster and Foxworthy for 1,500 Mega Points, and the game pays one Mega Point for ten coins, so they cost 15,000 coins from 2.0.2's coin bank.
+* A hidden item keeps the price its catalog gives it. One without a price (21.0.4's "2nd Anniversary Redford", once a gift) gets the price most of the other characters in the catalog have: 1,500 Mega Points.
+
+How long that takes: at a hundred-odd coins a round, a 1,500 Mega Point character is around 130 rounds, and a 2.0.2 character the same.
+
+## Not changed
+
+Mega Point packs, free Mega Points, offers, advertising rewards, Mega Codes, stages, power-ups and wallpapers stay as they are: packs fail as on a device without the App Store, offers say their service has closed, and the rest is bought with points as before.
 
 ## What it would take to reach the rest
 
-None of this is done: each changes the game's economy, and waits for the user's decision. Since December 2026 purchases fail as on a device that cannot reach the App Store, and the offer wall says that its service has closed, so nothing is left hanging.
-
-* **App Store purchases (2.0.2's characters, Mega Point packs in every version).** touchHLE could answer StoreKit purchases with a successful transaction instead of a failure, behind an option, as a test store would. That gives everything for free and is a change to the game's economy, so it is the user's decision.
-* **Hidden characters and worlds (17.0.4 to 21.0.4).** They are in the bundled catalog with `"visible": "0"`, and the live store showed them in season. touchHLE could set them visible when the catalog is loaded. 17.0.4 and later check the catalog against a SHA-1 checksum over a salt from the game, so a changed catalog file would need a new checksum; changing the parsed catalog in memory avoids that. Their pictures are in the bundle (21.0.4 keeps them under `dlc/payloads`), so they should display, but that was not tried.
-* **Offer walls and advertising rewards.** Nothing to call: the networks are gone. touchHLE could grant a fixed reward when the button is pressed, which again is an economy change.
+* **Characters and worlds whose pictures were a download (16.0.x to 20.0.0).** The pictures are not in those apps. 21.0.4 carries the same characters' pictures, and for 20.0.0 the download addresses name the same files; touchHLE could put them where the older build keeps downloads, when a 21.0.4 app is in the library. Not done: it borrows files from another app.
+* **Offer walls and advertising rewards.** Nothing to call: the networks are gone. touchHLE could grant a fixed reward when the button is pressed, which changes the economy.
 * **Mega Codes.** They were checked on `megajump.net`. The score server could answer them, but the game expects the old server's address and reply format, which are not documented.

@@ -32,11 +32,13 @@ What "Playable" covers:
 * 20.0.0: main menu, the how-to-play screen, a full round and the score screen.
 * 21.0.4: main menu, the how-to-play screen, a full round and the score screen.
 
+Also checked in December 2026 (stage 12): buying 2.0.2's Rosie with coins and 21.0.4's hidden Razzle and Santa Redford with Mega Points, each still owned after a restart; scrolling and buying in 21.0.4's character store; the text of 21.0.4's store buttons and prices and of the score in 20.0.0 and 21.0.4; 16.0.3's leaderboard screen and the library's Scores screen with scores from a local server.
+
 Also checked in December 2026 (stage 11): the store's purchase, "Not Enough MP!" and "FREE MP!" paths in 2.0.2, 2.0.7, 12.0.0 and 16.0.3; 12.0.0's Mega Code pages; 16.0.3's news; Twitter, Facebook and email on 16.0.3's Game Over screen and SHARE on the score screens of 20.0.0 and 21.0.4; the OpenFeint and Game Center buttons with and without a score server, and 16.0.3's achievements screen; "Use as remote"; 12.0.0's music and sound toggles, which keep their setting across a restart; leaderboards in 2.0 and 16.0.2, which post their scores to a score server.
 
 Left out on purpose, or remaining:
 
-* Anything that would change the game's economy waits for the user's decision: purchases succeeding, rewards for offers, showing the characters and worlds the catalog hides, or granting Mega Points. Purchases fail as on a device that cannot reach the App Store, each build in its own way: 16.0.3 says "Product is unavailable, please verify your internet connection", 2.0.2 and 2.0.7 leave the item locked without a message. [unlocks.md](unlocks.md) says what each would take.
+* Since stage 12 the characters and worlds that cost real money or that the catalog hides are sold for the game's own points (2.0.2 and 21.0.4; see [unlocks.md](unlocks.md)). The rest of the economy is left as it was: Mega Point packs fail as on a device that cannot reach the App Store, each build in its own way (16.0.3 says "Product is unavailable, please verify your internet connection", 2.0.7 leaves the item locked without a message), and offers pay nothing. Characters and worlds whose pictures were a download from the game's server cannot be had in 16.0.x to 20.0.0.
 * "FREE MP!" opens the game's offers page, and a message says that Tapjoy's service has closed. Its "Done" leaves the page.
 * The game's own server (`megajump.net`) is not contacted, nor anything in its place. The news says "Connect to the internet to get the latest news", and the Mega Code pages answer with the game's own "Connection Error". A friend's code cannot be typed: the game puts a text field inside its alert, which the system dialog does not show, and the code could not be checked anyway.
 * Facebook on the Game Over screen of 16.0.3 and 17.0.4 does nothing. The game posts to Facebook only after signing in through its own copy of Facebook's old SDK, whose sign-in page cannot hand the result back to the app; that SDK is faked. Twitter, email and SHARE hand their text to Android's share sheet instead (see Behaviour).
@@ -45,7 +47,6 @@ Left out on purpose, or remaining:
 * Sound: nothing found that touchHLE does wrong. touchHLE decodes the game's AAC effects to within 63–74 dB of Apple's own decoder (`afconvert`), mixes at the phone's 48 kHz with OpenAL Soft's spline resampler in 20 ms periods, and Android's audio log shows no underruns during a round. The game's own samples are the likely cause: the effects are stereo AAC at 64 to 89 kbit/s, the music AAC at 64 and 80 kbit/s, and some loops and voices are 8-bit or 11 to 22 kHz AIFF ("get set, go!" is 8-bit at 11 kHz). What to listen for: clicks, gaps or stutter would be touchHLE's; a dull, swishy or hissy sound is in the files. 16.x also asks for `sfx-bootjump.aac`, which the app does not contain, so that sound is silent on an iPhone too.
 * 16.0.2's end-of-round crash was not seen again: twenty rounds in all, the last three in a row under `--zombie-objects` on the same save. It is closed as not reproduced.
 * 17.0.4: the weekly rank on the Game Over screen invites the player to log in to Game Center. Nothing happens when it is left alone.
-* 20.0.0 and 21.0.4: the large score on the score screen shows thin dark lines through the curves of some digits. It was faintly there before the game's own font was used; the glyphs themselves rasterize cleanly, and the cause has not been found.
 * 20.0.0 and 21.0.4 as an iPad: see Behaviour.
 * Only a person can check: scores from two devices showing up on each other's leaderboards, and the sound by ear.
 
@@ -211,7 +212,7 @@ Found through 20.0.0:
 * The window's `rootViewController` (iOS 4), and a navigation controller that shows its top controller's current view when it appears. 20.0.0 replaces its root controller's view with the OpenGL view after pushing it, and the screen stayed black.
 * Apps built for ARMv7 see the GPU of an iPhone 3GS (PowerVR SGX 535), which can use textures whose sizes are not powers of two. cocos2d refuses such PVR textures on the iPhone 3G's GPU that touchHLE reports otherwise, and the 20.0.0 atlases are such textures.
 * `uname` writes its result; it filled a copy and left the caller's buffer as it was.
-* Core Graphics: clipping to a mask and to any rectangle, linear and radial gradients, `kCGBlendModePlusLighter`, the text drawing mode (text is not filled in the stroke-only and invisible modes), bitmap images from grayscale, alpha-only and padded contexts, `CGColor` components, alpha and copies, and rendering hints. Paths, strokes, shadows and transparency layers are accepted and draw nothing.
+* Core Graphics: clipping to a mask and to any rectangle, linear and radial gradients, `kCGBlendModePlusLighter`, the text drawing mode (text is not filled in the stroke-only and invisible modes), bitmap images from grayscale, alpha-only and padded contexts, `CGColor` components, alpha and copies, and rendering hints. Transparency layers are accepted and draw nothing; paths, strokes and shadows are listed under Geometry and rendering.
 * Literal syntax (`dictionaryWithObjects:forKeys:count:`), `NSDecimalNumber` (stored as an integer or a double), a memory-only `NSOutputStream`, `initWithArray:copyItems:`, `removeObjectsForKeys:`, `initWithBytesNoCopy:length:encoding:freeWhenDone:`, `dateByAddingTimeInterval:`, `fontWithSize:`, `interfaceOrientation`, `URLByAppendingPathComponent:`, `CFNumberGetType`, `CFStringAppendCharacters`, and more date format fields (`S`, `E`, `MMM`, `h`, `a`, `Z`).
 * `dictionaryWithDictionary:` with nil gives an empty dictionary, and CommonCrypto accepts empty input given as a null pointer.
 * Messages to blocks reach the block classes; the check that sends `+initialize` assumed every receiver was a known object.
@@ -222,7 +223,16 @@ Found through 21.0.4:
 * Weak references (`objc_initWeak`, `objc_storeWeak`, `objc_loadWeakRetained` and the rest), which become nil when the object is deallocated, and associated objects.
 * Method introspection and swizzling: `class_getInstanceMethod`, `class_getClassMethod`, `method_exchangeImplementations`, `method_getImplementation`, `method_setImplementation`, `class_addMethod`, `class_respondsToSelector`.
 * Grand Central Dispatch: timer sources and semaphores. A semaphore wait on the main thread first runs the work waiting there.
-* Key-value observing: observers hear of changes announced with `willChangeValueForKey:` and `didChangeValueForKey:` and of synthesized object properties being set. Other setters are not watched.
+* Key-value observing: observers hear of changes announced with `willChangeValueForKey:` and `didChangeValueForKey:`, of synthesized object properties being set, and, since stage 12, of the app's own `setKey:` setters being called (see below).
 * `objc_msgSendSuper2_stret`, `objc_autoreleasePoolPush` and `Pop`, `sel_getUid`, subscripting of arrays and dictionaries, `createDirectoryAtURL:…`, `CGRectIsEmpty`, `CGRectContainsRect`, and the constants 21.0.4 links against from Accounts, Social, Address Book, Core Text, Core Media, Mobile Core Services, AVFoundation, UIKit and Foundation.
 * Apps that link libc++ get the unwinder from the bundled libgcc_s, as iOS 5's libSystem provided it.
 * `performSelector:withObject:afterDelay:` with a selector that takes no argument ignores the object, as on iOS.
+
+Found in stage 12:
+
+* Premultiplied bitmap contexts keep each color component at most as large as its alpha. Gamma encoding could store a nearly opaque white as 255 with alpha 254; 20.0.0 and 21.0.4 divide by alpha in 8 bits when they turn text into a texture, and the result wrapped around to black. This was the "font fault" of the store, the buttons and the large score digits (the thin dark lines left open in stage 11).
+* Message forwarding: a class that implements `forwardInvocation:` receives a message it does not implement as an `NSInvocation` holding the arguments as sent, and `invokeWithTarget:` sends it on and returns the result. 20.0.0 and 21.0.4 wrap touches this way in their scrolling lists, which stopped touchHLE at the first touch on a store item.
+* Key-value observing watches the app's own setters: observing a key wraps the app's `setKey:` in the class that implements it, as iOS does. 20.0.0 and 21.0.4 build their store lists from notifications about a node's `position`; without them a list stayed at its first four items.
+* `CGRectIntersectsRect` takes rectangles with negative sizes by their edges. `NSClassFromString(@"SecureUDID")` is nil.
+* Store unlocks: `--original-store` and the hook that sells hidden or paid characters and worlds for points ([unlocks.md](unlocks.md)).
+

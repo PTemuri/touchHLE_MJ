@@ -20,7 +20,7 @@ The Android app opens on a library of the games you have added. This page descri
 
 | Action | What it does |
 |---|---|
-| Options… | Device (iPhone, iPhone 4, iPhone 5 or iPad, or the one chosen for the game), orientation at start, rendering scale, network access, a score server and player name for this build in place of those in "Online", and any other touchHLE options, for this build only. |
+| Options… | Device (iPhone, iPhone 4, iPhone 5 or iPad, or the one chosen for the game), orientation at start, rendering scale, network access, whether locked characters and worlds are sold for points ([unlocks.md](unlocks.md)), a score server and player name for this build in place of those in "Online", and any other touchHLE options, for this build only. |
 | Add to home screen | Asks the home screen to pin a shortcut that starts this build directly. The shortcut has the game's own name; its icon is the game's own icon with the version number along the bottom. |
 | Share… | Hands the game's `.ipa` file to the system share sheet, for example to send it to another device with Quick Share. On a device with touchHLE_MJ, opening the received file and choosing touchHLE adds it to the library. |
 | Rename… | Changes the name shown in the library. Shortcuts keep the game's own name. |
@@ -33,7 +33,7 @@ Most launchers draw the app's own icon as a small badge on the corner of a pinne
 
 When touchHLE cannot start a build, for example because of a misspelt option, it shows the reason in a message.
 
-**The high scores widget.** Add "High scores" from the home screen's widget list. It asks which builds to show, then shows one leaderboard at a time; ◀ and ▶ step through them, and tapping the bottom line opens the high scores screen. It can be resized in both directions and fetches the scores about once an hour, and again whenever the score settings change. The arrows take the place of swiping: launchers keep sideways swipes on the home screen for turning pages, so a widget cannot have them, and a `StackView`, the one collection widget that swipes, swipes up and down.
+**The high scores widget.** Add "High scores" from the home screen's widget list. It asks which builds to show, then shows their leaderboards as a stack of cards; swiping up or down brings the next one, and tapping a card or the bottom line opens the high scores screen. It can be resized in both directions and fetches the scores about once an hour, and again whenever the score settings change. The swipe is vertical because launchers keep sideways swipes on the home screen for turning pages; a `StackView`, the one collection widget that swipes, swipes up and down.
 
 **About and licences.** The line at the bottom of the library shows touchHLE_MJ's version. Tapping it shows the version, the touchHLE release it is based on and the licences; "Licences" there lists the copyright notices and licences of everything the app contains, followed by the full Mozilla Public License 2.0 and GNU General Public License 3. See [releases.md](releases.md) for how versions are numbered.
 

@@ -29,6 +29,8 @@ Current state of each tested Mega Jump version. This table is kept up to date as
 
 [dev-docs/mega-jump.md](dev-docs/mega-jump.md) has the tested builds with their checksums, what works in each of them, and the full list of fixes.
 
+[dev-docs/known-issues.md](dev-docs/known-issues.md) lists what does not work yet, by area and version. [dev-docs/versions.md](dev-docs/versions.md) describes how the versions of Mega Jump differ, and [dev-docs/unlockables.md](dev-docs/unlockables.md) what each of them sells.
+
 [dev-docs/roadmap.md](dev-docs/roadmap.md) is the plan of work for this fork.
 
 [dev-docs/replays.md](dev-docs/replays.md) explains input recordings, unattended replays and the option for finding use-after-free bugs.
@@ -37,7 +39,7 @@ The Android build of the most recently finished roadmap stage is attached to the
 
 On Android the app opens on a library: add `.ipa` files from any folder, set options per build, and put a shortcut to a build on the home screen. [dev-docs/android-app.md](dev-docs/android-app.md) describes it.
 
-The game runs as if the device were offline: purchases fail as they would without a connection, and the game's own news and referral codes give their offline messages. Sharing a score hands the text to Android's share sheet. Leaderboards and achievements work against a small score server that you run yourself, at home or on Cloudflare's free plan: [dev-docs/online.md](dev-docs/online.md).
+The game runs as if the device were offline: Mega Point packs fail as they would without a connection, and the game's own news and referral codes give their offline messages. Characters and worlds that cost real money, or that the game's store hides, are sold for the game's own points instead ([dev-docs/unlocks.md](dev-docs/unlocks.md)). Sharing a score hands the text to Android's share sheet. Leaderboards and achievements work against a small score server that you run yourself, at home or on Cloudflare's free plan: [dev-docs/online.md](dev-docs/online.md).
 
 ## What is different from touchHLE
 
