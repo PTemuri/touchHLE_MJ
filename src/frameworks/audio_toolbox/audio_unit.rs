@@ -7,8 +7,6 @@
 //!
 //! [Audio Unit Programming Guide](https://developer.apple.com/library/archive/documentation/MusicAudio/Conceptual/AudioUnitProgrammingGuide/TheAudioUnit/TheAudioUnit.html)
 
-use std::time::Instant;
-
 use crate::audio::openal::al_types::{ALuint, ALvoid};
 use crate::audio::openal::{AL_BUFFERS_PROCESSED, AL_PLAYING, AL_SOURCE_STATE};
 
@@ -216,7 +214,7 @@ fn AudioOutputUnitStart(env: &mut Environment, ci: AudioUnit) -> OSStatus {
         .get_mut(&ci)
         .unwrap();
     audio_unit_state.al_source = Some(source);
-    audio_unit_state.last_render_time = Some(Instant::now());
+    audio_unit_state.last_render_time = Some(env.clock.now());
     audio_unit_state.started = true;
 
     let result = 0; // Success
@@ -327,7 +325,7 @@ pub fn render_audio_unit(env: &mut Environment, audio_unit: AudioUnit) {
         assert_eq!(context.GetError(), 0);
     }
 
-    let now = Instant::now();
+    let now = env.clock.now();
 
     // Calculate number of frames by checking how much time passed since
     // the last render. Limit to 100ms to prevent delay from adding up

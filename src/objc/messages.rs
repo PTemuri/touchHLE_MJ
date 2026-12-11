@@ -206,6 +206,7 @@ fn objc_msgSend_inner(
         receiver
     );
     let message_type_info = env.objc.message_type_info.take();
+    env.objc.messages_sent += 1;
 
     if receiver == nil {
         // https://developer.apple.com/library/archive/documentation/Cocoa/Conceptual/ObjectiveC/Chapters/ocObjectsClasses.html#//apple_ref/doc/uid/TP30001163-CH11-SW7

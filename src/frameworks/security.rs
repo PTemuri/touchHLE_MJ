@@ -318,11 +318,10 @@ fn SecRandomCopyBytes(
     count: GuestUSize,
     bytes: MutVoidPtr,
 ) -> i32 {
+    let seed = env.clock.since_epoch_for_app().as_nanos() as u64 | 1;
     let state = State::get(env);
     if state.random == 0 {
-        state.random = std::time::SystemTime::now()
-            .duration_since(std::time::UNIX_EPOCH)
-            .map_or(1, |elapsed| elapsed.as_nanos() as u64 | 1);
+        state.random = seed;
     }
     let mut random = state.random;
     let buffer: Vec<u8> = (0..count)

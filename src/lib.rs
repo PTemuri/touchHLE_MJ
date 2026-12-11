@@ -32,6 +32,7 @@ mod abi;
 mod android_library;
 mod audio;
 mod bundle;
+mod clock;
 mod cpu;
 mod debug;
 mod dyld;

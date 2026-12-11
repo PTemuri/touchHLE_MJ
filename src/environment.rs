@@ -18,14 +18,14 @@ use crate::cpu::Cpu;
 use crate::libc::semaphore::sem_t;
 use crate::mem::{GuestUSize, MutPtr, MutVoidPtr};
 use crate::{
-    abi, bundle, cpu, dyld, frameworks, fs, gdb, image, libc, mach_o, mem, objc, options, stack,
-    window,
+    abi, bundle, clock, cpu, dyld, frameworks, fs, gdb, image, libc, mach_o, mem, objc, options,
+    stack, window,
 };
 use std::cell::Cell;
 use std::collections::{HashMap, HashSet, VecDeque};
 use std::net::TcpListener;
 use std::rc::Rc;
-use std::time::{Duration, Instant, SystemTime};
+use std::time::{Duration, Instant};
 
 use crate::libc::pthread::cond::pthread_cond_t;
 use crate::libc::stdio::FILE;
@@ -98,6 +98,7 @@ impl std::fmt::Debug for Thread {
 pub struct Environment {
     /// Reference point for various timing functions.
     pub startup_time: Instant,
+    pub clock: clock::Clock,
     pub bundle: NullableBox<bundle::Bundle>,
     pub fs: NullableBox<fs::Fs>,
     /// The window is only absent when running in headless mode.
@@ -664,8 +665,20 @@ impl Environment {
             framework_state: Default::default(),
         };
 
+        let clock = window
+            .as_ref()
+            .and_then(|window| window.input_clock_start())
+            .map_or_else(clock::Clock::real, clock::Clock::deterministic);
+        let startup_time = if clock.is_deterministic() {
+            log!("Input is recorded or replayed, so the app sees a deterministic clock.");
+            clock.now()
+        } else {
+            startup_time
+        };
+
         let mut env = Environment {
             startup_time,
+            clock,
             bundle: NullableBox::new(bundle),
             fs: NullableBox::new(fs),
             window,
@@ -798,6 +811,7 @@ impl Environment {
 
         let mut env = Environment {
             startup_time,
+            clock: clock::Clock::real(),
             bundle: NullableBox::new(bundle),
             fs: NullableBox::new(fs),
             window,
@@ -857,6 +871,7 @@ impl Environment {
     unsafe fn new_fake() -> Self {
         Self {
             startup_time: Instant::now(),
+            clock: clock::Clock::real(),
             bundle: NullableBox::null(),
             fs: NullableBox::null(),
             window: None,
@@ -1133,7 +1148,7 @@ impl Environment {
             self.current_thread,
             duration
         );
-        let until = Instant::now().checked_add(duration).unwrap();
+        let until = self.clock.now().checked_add(duration).unwrap();
         self.yield_thread(ThreadBlock::Sleeping(until));
     }
 
@@ -1728,7 +1743,7 @@ impl Environment {
                 }
                 match candidate.blocked_by {
                     ThreadBlock::Sleeping(sleeping_until) => {
-                        if sleeping_until <= Instant::now() {
+                        if sleeping_until <= self.clock.now() {
                             log_dbg!("Thread {} finished sleeping.", thread_id);
                             candidate.blocked_by = ThreadBlock::NotBlocked;
                             return thread_id;
@@ -1790,10 +1805,7 @@ impl Environment {
                             self.relock_unblocked_mutex_for_thread(thread_id, mutex);
                             return thread_id;
                         } else if let Some(deadline) = deadline {
-                            let time = SystemTime::now()
-                                .duration_since(SystemTime::UNIX_EPOCH)
-                                .unwrap();
-                            if deadline <= time {
+                            if deadline <= self.clock.since_epoch() {
                                 log_dbg!(
                                     "Thread {} is timed out on cond var {:?}.",
                                     thread_id,
@@ -1854,9 +1866,11 @@ impl Environment {
             // All suitable threads are blocked and at least one is asleep.
             // Sleep until one of them wakes up.
             if let Some(next_awakening) = next_awakening {
-                let duration = next_awakening.duration_since(Instant::now());
-                log_dbg!("All threads blocked/asleep, sleeping for {:?}.", duration);
-                std::thread::sleep(duration);
+                log_dbg!(
+                    "All threads blocked/asleep, sleeping until {:?}.",
+                    next_awakening
+                );
+                self.clock.wait_until(next_awakening);
                 // Try again, there should be some thread awake now (or
                 // there will be soon, since timing is approximate).
                 continue;

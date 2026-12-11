@@ -85,7 +85,7 @@ pub fn recomposite_if_necessary(env: &mut Environment, force: bool) -> Option<In
             .count_frame(format_args!("Core Animation compositor"));
     }
 
-    let now = Instant::now();
+    let now = env.clock.now();
     let interval = 1.0 / 60.0; // 60Hz
     let new_recomposite_next = if let Some(recomposite_next) = env
         .framework_state

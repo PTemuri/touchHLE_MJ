@@ -25,7 +25,7 @@ use crate::objc::{
 };
 use crate::Environment;
 use std::collections::VecDeque;
-use std::time::{Duration, Instant, SystemTime, UNIX_EPOCH};
+use std::time::{Duration, Instant};
 
 /// `NSString*`
 pub type NSRunLoopMode = id;
@@ -231,7 +231,8 @@ pub(super) fn add_perform_request(
         selector_objects, ..
     } = &mut env.objc.borrow_mut::<NSRunLoopHostObject>(run_loop);
     let due_by = delay.map(|dur| {
-        Instant::now()
+        env.clock
+            .now()
             .checked_add(Duration::from_secs_f64(dur))
             .unwrap()
     });
@@ -403,7 +404,7 @@ pub fn run_run_loop(
             let to_run = selector_objects
                 .iter()
                 .enumerate()
-                .find(|(_, oss)| oss.due_by.is_none_or(|due_by| Instant::now() >= due_by))
+                .find(|(_, oss)| oss.due_by.is_none_or(|due_by| env.clock.now() >= due_by))
                 .map(|(index, _)| index);
 
             match to_run {
@@ -460,7 +461,7 @@ pub fn run_run_loop(
         // or until the next scheduled event, whichever is sooner. iPhone OS
         // apps can't do more than 60fps so this should be fine.
         let limit = Duration::from_millis(1000 / 60);
-        env.sleep(sleep_until.map_or(limit, |i| i.duration_since(Instant::now()).min(limit)));
+        env.sleep(sleep_until.map_or(limit, |i| i.duration_since(env.clock.now()).min(limit)));
 
         if single_iteration {
             break;
@@ -471,12 +472,7 @@ pub fn run_run_loop(
             // (Apple's epoch is less convenient in Rust. And "pure"
             // Rust approach with Duration/Instant is just too troublesome
             // and not worthy to convert back and forth)
-            if SystemTime::now()
-                .duration_since(UNIX_EPOCH)
-                .unwrap()
-                .as_secs_f64()
-                >= limit
-            {
+            if env.clock.since_epoch().as_secs_f64() >= limit {
                 break;
             }
         }

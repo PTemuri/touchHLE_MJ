@@ -111,7 +111,11 @@ pub fn handle_events(env: &mut Environment) -> Option<Instant> {
     use crate::window::TextInputEvent;
 
     // NSRunLoop will never call this function in headless mode.
-    while let Some(event) = env.window_mut().pop_event() {
+    loop {
+        let messages_sent = env.objc.messages_sent;
+        let Some(event) = env.window_mut().pop_event(messages_sent) else {
+            break;
+        };
         match event {
             Event::Quit => {
                 echo!("User requested quit, exiting.");

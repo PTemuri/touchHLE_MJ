@@ -116,8 +116,9 @@ pub const CLASSES: ClassExports = objc_classes! {
     env.objc.borrow_mut::<MPMoviePlayerControllerHostObject>(this).content_url = url;
 
     // Act as if loading immediately completed (Spore Origins waits for this).
+    let now = env.clock.now();
     State::get(env).pending_notifications.push_back(
-        (MPMoviePlayerContentPreloadDidFinishNotification, this, Instant::now())
+        (MPMoviePlayerContentPreloadDidFinishNotification, this, now)
     );
 
     this
@@ -190,7 +191,7 @@ pub const CLASSES: ClassExports = objc_classes! {
 
     // Act as if playback immediately completed after 1 second
     // (various apps wait for this, such as BIA and Hero of Sparta).
-    let notif = (MPMoviePlayerPlaybackDidFinishNotification, this, Instant::now().checked_add(Duration::from_millis(1000)).unwrap());
+    let notif = (MPMoviePlayerPlaybackDidFinishNotification, this, env.clock.now().checked_add(Duration::from_millis(1000)).unwrap());
     for (name, obj, _) in &mut State::get(env).pending_notifications {
         // De-duplicate similar notifications. This can happen if app is calling
         // `play` twice on the same player object (case of NOVA2).
@@ -239,11 +240,12 @@ pub const CLASSES: ClassExports = objc_classes! {
 /// status, send notifications if necessary.
 pub(super) fn handle_players(env: &mut Environment) {
     let mut notifs_to_run = Vec::new();
+    let now = env.clock.now();
     let pending_notifs = &mut State::get(env).pending_notifications;
     let mut i = 0;
     while i < pending_notifs.len() {
         let (name_str, object, time) = pending_notifs[i];
-        if Instant::now() >= time {
+        if now >= time {
             notifs_to_run.push((name_str, object));
             pending_notifs.swap_remove_back(i);
         } else {

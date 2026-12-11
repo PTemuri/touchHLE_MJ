@@ -23,7 +23,6 @@ pub use composition::recomposite_if_necessary;
 use crate::dyld::{export_c_func, FunctionExports};
 use crate::frameworks::core_foundation::time::CFTimeInterval;
 use crate::Environment;
-use std::time::Instant;
 
 pub const DYLIB: crate::dyld::HostDylib = crate::dyld::HostDylib {
     // Core Animation is considered its own framework, but it technically lives
@@ -64,7 +63,8 @@ pub struct ThreadLocalState {
 // nanoseconds, Instant::now, we can just do the same in seconds and save
 // the calls to the guest functions.
 pub fn CACurrentMediaTime(env: &mut Environment) -> CFTimeInterval {
-    Instant::now()
+    env.clock
+        .now_for_app()
         .duration_since(env.startup_time)
         .as_secs_f64()
 }

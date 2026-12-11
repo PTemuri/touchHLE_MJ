@@ -105,6 +105,9 @@ pub struct ObjC {
     /// Type information isn't part of the `objc_msgSend` ABI, so an alternative
     /// channel is needed.
     message_type_info: Option<(std::any::TypeId, &'static str)>,
+
+    /// Number of messages sent so far, reported at the end of a replay.
+    pub messages_sent: u64,
 }
 
 impl ObjC {
@@ -118,6 +121,7 @@ impl ObjC {
             zombies: None,
             initializer_threads: HashMap::new(),
             message_type_info: None,
+            messages_sent: 0,
         }
     }
 }

@@ -15,7 +15,7 @@
 use crate::gles::present::present_frame;
 use crate::gles::{create_gles1_ctx_no_parent_stack, GLESContext, GLES};
 use crate::image::Image;
-use crate::input_recording::{Recorder, Replayer};
+use crate::input_recording::{Recorder, Replayer, Stamp};
 use crate::matrix::Matrix;
 use crate::options::Options;
 use crate::Environment;
@@ -224,6 +224,9 @@ pub struct Window {
     high_priority_event: Option<Event>,
     /// Number of frames presented so far.
     frame_counter: Cell<u64>,
+    /// Number of input queries since the last frame was presented. See
+    /// [crate::input_recording::Stamp].
+    input_query_counter: Cell<u64>,
     last_frame_presented: Cell<Option<Instant>>,
     input_recorder: RefCell<Option<Recorder>>,
     input_replayer: RefCell<Option<Replayer>>,
@@ -374,7 +377,10 @@ impl Window {
         let resolve = |path: &std::path::Path| crate::paths::user_data_base_path().join(path);
         let input_recorder = options.record_input.as_deref().and_then(|path| {
             let path = resolve(path);
-            match Recorder::create(&path) {
+            let clock_start = std::time::SystemTime::now()
+                .duration_since(std::time::UNIX_EPOCH)
+                .unwrap();
+            match Recorder::create(&path, clock_start) {
                 Ok(recorder) => {
                     log!("Recording input to {}", path.display());
                     Some(recorder)
@@ -411,6 +417,7 @@ impl Window {
             last_polled: Instant::now() - Duration::from_secs(1),
             high_priority_event: None,
             frame_counter: Cell::new(0),
+            input_query_counter: Cell::new(0),
             last_frame_presented: Cell::new(None),
             input_recorder: RefCell::new(input_recorder),
             input_replayer: RefCell::new(input_replayer),
@@ -913,22 +920,23 @@ impl Window {
     }
 
     /// Pop an event from the queue (in FIFO order, except for high priority
-    /// events)
-    pub fn pop_event(&mut self) -> Option<Event> {
-        let frame = self.frame_counter.get();
+    /// events). `objc_messages_sent` is reported when a replay ends.
+    pub fn pop_event(&mut self, objc_messages_sent: u64) -> Option<Event> {
+        let stamp = self.next_input_stamp();
         let replayer = self.input_replayer.get_mut();
         let Some(replayer) = replayer else {
             let event = self
                 .high_priority_event
                 .take()
                 .or_else(|| self.event_queue.pop_front());
-            if let (Some(recorder), Some(event)) = (self.input_recorder.get_mut(), &event) {
-                recorder.event(frame, event);
-                if matches!(event, Event::Quit | Event::AppWillTerminate) {
-                    recorder.end(frame);
-                }
+            let Some(recorder) = self.input_recorder.get_mut() else {
+                return event;
+            };
+            let event = event?;
+            if matches!(event, Event::Quit | Event::AppWillTerminate) {
+                recorder.end(stamp);
             }
-            return event;
+            return Some(recorder.event(stamp, event));
         };
 
         // Real touches are dropped while a recording is replayed. Once it has
@@ -945,10 +953,10 @@ impl Window {
                 None => break,
             }
         }
-        if let Some(event) = replayer.pop_event(frame) {
+        if let Some(event) = replayer.pop_event(stamp) {
             return Some(event);
         }
-        if let Some(summary) = replayer.take_summary(frame) {
+        if let Some(summary) = replayer.take_summary(stamp.0, objc_messages_sent) {
             echo!("{}", summary);
             if self.exit_after_replay {
                 return Some(Event::Quit);
@@ -957,9 +965,29 @@ impl Window {
         None
     }
 
+    /// The stamp for an input query, counting it.
+    fn next_input_stamp(&self) -> Stamp {
+        let query = self.input_query_counter.get();
+        self.input_query_counter.set(query + 1);
+        (self.frame_counter.get(), query)
+    }
+
+    /// If input is recorded or replayed, where the app's clock should start,
+    /// as time since the Unix epoch. See [crate::clock].
+    pub fn input_clock_start(&self) -> Option<std::time::Duration> {
+        if let Some(replayer) = self.input_replayer.borrow().as_ref() {
+            return Some(replayer.clock_start());
+        }
+        self.input_recorder
+            .borrow()
+            .as_ref()
+            .map(|recorder| recorder.clock_start())
+    }
+
     fn frame_presented(&self) {
         let now = Instant::now();
         self.frame_counter.set(self.frame_counter.get() + 1);
+        self.input_query_counter.set(0);
         if let (Some(replayer), Some(last)) = (
             self.input_replayer.borrow_mut().as_mut(),
             self.last_frame_presented.get(),
@@ -1029,15 +1057,15 @@ impl Window {
     /// Get the real or simulated accelerometer output.
     /// See also [crate::frameworks::uikit::ui_accelerometer].
     pub fn get_acceleration(&self, options: &Options) -> (f32, f32, f32) {
-        let frame = self.frame_counter.get();
+        let stamp = self.next_input_stamp();
         if let Some(replayer) = self.input_replayer.borrow_mut().as_mut() {
-            return replayer.acceleration(frame);
+            return replayer.acceleration(stamp);
         }
         let acceleration = self.get_real_acceleration(options);
-        if let Some(recorder) = self.input_recorder.borrow_mut().as_mut() {
-            recorder.acceleration(frame, acceleration);
+        match self.input_recorder.borrow_mut().as_mut() {
+            Some(recorder) => recorder.acceleration(stamp, acceleration),
+            None => acceleration,
         }
-        acceleration
     }
 
     fn get_real_acceleration(&self, options: &Options) -> (f32, f32, f32) {

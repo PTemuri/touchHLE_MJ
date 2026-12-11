@@ -202,7 +202,9 @@ fn srand(env: &mut Environment, seed: u32) {
 // BSD's rand() seed function — we just use host system time,
 // good enough for games that want fresh "fake" randomness each run.
 fn sranddev(env: &mut Environment) {
-    let time = SystemTime::now()
+    let time = env
+        .clock
+        .system_time_for_app()
         .duration_since(SystemTime::UNIX_EPOCH)
         .unwrap()
         .as_nanos();
