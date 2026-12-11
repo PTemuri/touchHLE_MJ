@@ -32,7 +32,7 @@ Remaining problems:
 * 16.0.x: "Use as remote" and "Use as display" search for another device forever, because there are no Game Kit sessions.
 * Web pages stay blank: the "get set" page of 2.0.x and the offers page behind "FREE MP!" show their bars and an empty page, as they would on a device with no connection. "Done" leaves them.
 * The Facebook, Twitter and YouTube buttons open the link in the device's browser and end the game, which is how touchHLE treats every link an app opens.
-* Sound and tilt control have not been checked by a person on the current build.
+* Sound is a little rough. Sound and tilt control were checked by a person on 11 December 2026 and both work.
 * 16.0.2: after a crash that interrupted the end of a round, the next three launches crashed at the same point with a message sent to a freed object. It stopped once a round completed, and has not happened again in seventeen rounds, including on a fresh save.
 * 17.0.4, 20.0.0: built with ARC. They stop at the first call to `objc_release`.
 * 21.0.4: stops at the first call to `dispatch_once`.

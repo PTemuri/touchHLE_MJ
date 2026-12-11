@@ -141,4 +141,5 @@ Everything known to be missing in the playable builds that no earlier stage cove
 * Multiplayer, and "Use as remote" and "Use as display" in 12.0.0 and later, which search forever because there are no device-to-device sessions (`GKSession`, `GKMatch`).
 * Text set in the game's `BRLNSB.TTF` falls back to the system font.
 * The cause of the end-of-round crash seen in 16.0.2, which has not been reproduced.
-* Checks never made or needing a person: sound and tilt in every build; the music and sound toggles; what the Mega Code screen of 12.0.0 shows; the deeper store and stage select screens of 2.0.x; leaderboards in 2.0 and 16.0.2; two devices seeing each other's scores.
+* Sound is a little rough. Find out whether that is the emulator (mixing, resampling, late buffers) or the game's own low-quality samples.
+* Checks never made or needing a person: the music and sound toggles; what the Mega Code screen of 12.0.0 shows; the deeper store and stage select screens of 2.0.x; leaderboards in 2.0 and 16.0.2; two devices seeing each other's scores.
