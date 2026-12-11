@@ -157,3 +157,15 @@ Everything known to be missing in the playable builds that no earlier stage cove
 * Checks never made or needing a person: the music and sound toggles; what the Mega Code screen of 12.0.0 shows; the deeper store and stage select screens of 2.0.x; leaderboards in 2.0 and 16.0.2; two devices seeing each other's scores.
 
 Done in December 2026. The game's alerts now show as Android dialogs, so purchases end with the game's own offline answer: payments fail as on a device that cannot reach the App Store. Mega Points, offers, hidden catalog items and anything else that changes the economy are left for the user to decide ([unlocks.md](unlocks.md)). `megajump.net` is not contacted: the news and Mega Code screens give the game's offline messages. Twitter, email and the share sheets of 20.0.0 and 21.0.4 hand their text to Android's share sheet; Facebook in 16.0.3 and 17.0.4 does nothing, because the game posts only after its own Facebook sign-in. Web pages open in the browser and leave a note on the game's page, and sign-in pages are not opened. Achievements are kept by the score server (Python server, Worker and protocol test changed) and shown in the game and under Scores. OpenFeint's other pages, multiplayer and "Use as remote" or "Use as display" say they are not available. The game's own fonts are used, and Core Graphics draws paths, strokes, text outlines and shadows. Sound was traced to the game's low-bitrate and 8-bit samples, with no fault found in touchHLE. The 16.0.2 crash was not reproduced in twenty rounds and is closed. The toggles, Mega Code screens, 2.0.x store and leaderboards in 2.0 and 16.0.2 were checked by script; two devices and the sound by ear are left to a person. The iPad layout of 20.0.0 and 21.0.4 was not reached. Details are in [mega-jump.md](mega-jump.md).
+
+## 12. Unlocks, widget swipe and reference lists
+
+* Make the unreachable characters and worlds reachable: what costs real money is priced in the game's own points instead, and items the bundled catalog hides are offered. This reverses the choice made in stage 11 to leave the economy alone.
+* A table of the unlockable things in each version: characters, worlds, stages, power-ups and anything else, with its price and how it is unlocked.
+* The high scores widget changes with a swipe instead of buttons; up and down is acceptable if a launcher keeps sideways swipes for itself.
+* Deploy the score server update that keeps achievements.
+* Find and fix the font fault or visual artifact on the leaderboards screen.
+* A list of the major changes between the versions of Mega Jump.
+* A list of known issues, written at the end of the stage.
+
+Finished when every character and world of each version can be had by playing, the widget is swiped, the live score server keeps achievements, the leaderboards screen draws cleanly, and the three lists are under `dev-docs`.
