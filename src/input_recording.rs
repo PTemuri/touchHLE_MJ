@@ -156,7 +156,7 @@ fn parse_line(line: &str) -> Result<Option<Entry>, ()> {
         Some("end") if numbers.is_empty() => return Ok(Some(Entry::Stamped(stamp, Input::End))),
         _ => return Err(()),
     };
-    if numbers.is_empty() || numbers.len() % 3 != 0 {
+    if numbers.is_empty() || !numbers.len().is_multiple_of(3) {
         return Err(());
     }
     let fingers = numbers
