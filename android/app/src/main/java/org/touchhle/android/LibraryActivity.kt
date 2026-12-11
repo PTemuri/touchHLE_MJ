@@ -43,6 +43,7 @@ class LibraryActivity : Activity() {
     private lateinit var emptyText: TextView
     private lateinit var list: ListView
     private var games: List<Game> = emptyList()
+    private var optionsRequested: String? = null
     private val adapter = GameAdapter()
 
     override fun onCreate(savedInstanceState: Bundle?) {
@@ -165,12 +166,21 @@ class LibraryActivity : Activity() {
     private fun reload() {
         Thread {
             val loaded = library.games()
-            Shortcuts.refresh(this, loaded)
+            library.refreshShortcuts(loaded)
             runOnUiThread {
                 games = loaded
                 adapter.notifyDataSetChanged()
                 list.visibility = if (loaded.isEmpty()) View.GONE else View.VISIBLE
                 emptyText.visibility = if (loaded.isEmpty()) View.VISIBLE else View.GONE
+                optionsRequested?.let { key ->
+                    optionsRequested = null
+                    val game = loaded.find { it.key == key }
+                    if (game != null) {
+                        showOptions(game)
+                    } else {
+                        Toast.makeText(this, "This game is no longer in the library", Toast.LENGTH_LONG).show()
+                    }
+                }
             }
         }.start()
     }
@@ -210,6 +220,11 @@ class LibraryActivity : Activity() {
 
     @Suppress("DEPRECATION")
     private fun handleIncoming(intent: Intent?) {
+        if (intent?.action == ACTION_OPTIONS) {
+            optionsRequested = intent.getStringExtra(MainActivity.EXTRA_APP)
+            setIntent(Intent(this, LibraryActivity::class.java))
+            return
+        }
         val uris = when (intent?.action) {
             Intent.ACTION_VIEW -> listOfNotNull(intent.data)
             Intent.ACTION_SEND -> listOfNotNull(intent.getParcelableExtra<Uri>(Intent.EXTRA_STREAM))
@@ -618,14 +633,15 @@ class LibraryActivity : Activity() {
         }
     }
 
-    private companion object {
-        const val REQUEST_ADD = 1
-        const val MENU_PLAY = 1
-        const val MENU_OPTIONS = 2
-        const val MENU_SHORTCUT = 3
-        const val MENU_RENAME = 4
-        const val MENU_RESET = 5
-        const val MENU_REMOVE = 6
-        const val MENU_SHARE = 7
+    companion object {
+        const val ACTION_OPTIONS = "org.touchhle.android.action.OPTIONS"
+        private const val REQUEST_ADD = 1
+        private const val MENU_PLAY = 1
+        private const val MENU_OPTIONS = 2
+        private const val MENU_SHORTCUT = 3
+        private const val MENU_RENAME = 4
+        private const val MENU_RESET = 5
+        private const val MENU_REMOVE = 6
+        private const val MENU_SHARE = 7
     }
 }

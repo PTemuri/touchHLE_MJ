@@ -122,6 +122,11 @@ class Library(private val context: Context) {
 
     fun lastPlayedMillis(game: Game): Long = preferences.getLong("played:${game.key}", 0)
 
+    fun refreshShortcuts(games: List<Game>) {
+        val recent = games.filter { lastPlayedMillis(it) > 0 }.sortedByDescending { lastPlayedMillis(it) }
+        Shortcuts.refresh(context, games, recent)
+    }
+
     fun hasSaveData(game: Game): Boolean = File(sandboxDir, game.summary.sandboxName).exists()
 
     fun resetSaveData(game: Game) {
@@ -158,6 +163,7 @@ class Library(private val context: Context) {
             }
         }
         preferences.edit().putLong("played:$key", System.currentTimeMillis()).apply()
+        Thread { refreshShortcuts(games()) }.start()
         context.startActivity(
             Intent(context, MainActivity::class.java)
                 .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_CLEAR_TASK)

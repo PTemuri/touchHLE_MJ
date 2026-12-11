@@ -25,6 +25,8 @@ object Shortcuts {
     private const val TEXT_LEFT = 40f
     private const val TEXT_WIDTH = 132f
     private const val REMOVED = "This game was removed from the library"
+    private const val OPTIONS_PREFIX = "options:"
+    private const val RECENT_OPTIONS = 4
 
     fun supported(context: Context): Boolean =
         Build.VERSION.SDK_INT >= 26 &&
@@ -44,6 +46,21 @@ object Shortcuts {
             .build()
     }
 
+    private fun optionsInfo(context: Context, game: Game, rank: Int): ShortcutInfo {
+        val version = game.summary.version
+        return ShortcutInfo.Builder(context, OPTIONS_PREFIX + game.key)
+            .setShortLabel("Options $version".trim())
+            .setLongLabel("Options for ${game.summary.displayName} $version".trim())
+            .setIcon(Icon.createWithAdaptiveBitmap(icon(context, game)))
+            .setRank(rank)
+            .setIntent(
+                Intent(context, LibraryActivity::class.java)
+                    .setAction(LibraryActivity.ACTION_OPTIONS)
+                    .putExtra(MainActivity.EXTRA_APP, game.key)
+            )
+            .build()
+    }
+
     fun pin(context: Context, game: Game): Boolean {
         if (Build.VERSION.SDK_INT < 26) {
             return false
@@ -52,18 +69,32 @@ object Shortcuts {
             .requestPinShortcut(info(context, game), null)
     }
 
-    fun refresh(context: Context, games: List<Game>) {
-        if (Build.VERSION.SDK_INT < 26) {
+    /**
+     * Brings the shortcuts up to date with the library: pinned ones of games
+     * that are still there, and "Options for …" in the app icon's menu for the
+     * builds in `recent`, most recent first.
+     */
+    fun refresh(context: Context, games: List<Game>, recent: List<Game>) {
+        if (Build.VERSION.SDK_INT < 25) {
             return
         }
         val manager = context.getSystemService(ShortcutManager::class.java)
+        manager.dynamicShortcuts = recent.take(RECENT_OPTIONS)
+            .mapIndexed { rank, game -> optionsInfo(context, game, rank) }
+
+        val byId = games.associateBy { it.key } + games.associateBy { OPTIONS_PREFIX + it.key }
         val pinned = manager.pinnedShortcuts.map { it.id }.toSet()
-        val present = games.filter { it.key in pinned }
+        val present = pinned.filter { it in byId }
         if (present.isNotEmpty()) {
-            manager.updateShortcuts(present.map { info(context, it) })
-            manager.enableShortcuts(present.map { it.key })
+            manager.updateShortcuts(
+                present.map { id ->
+                    val game = byId.getValue(id)
+                    if (id.startsWith(OPTIONS_PREFIX)) optionsInfo(context, game, 0) else info(context, game)
+                }
+            )
+            manager.enableShortcuts(present)
         }
-        val missing = pinned - games.map { it.key }.toSet()
+        val missing = pinned - byId.keys
         if (missing.isNotEmpty()) {
             manager.disableShortcuts(missing.toList(), REMOVED)
         }
@@ -72,7 +103,7 @@ object Shortcuts {
     fun disable(context: Context, key: String) {
         if (Build.VERSION.SDK_INT >= 25) {
             context.getSystemService(ShortcutManager::class.java)
-                .disableShortcuts(listOf(key), REMOVED)
+                .disableShortcuts(listOf(key, OPTIONS_PREFIX + key), REMOVED)
         }
     }
 

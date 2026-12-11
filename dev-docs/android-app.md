@@ -21,6 +21,8 @@ The Android app opens on a library of the games you have added. This page descri
 | Delete save data… | Deletes this build's scores, progress and settings. Other builds keep theirs. |
 | Remove… | Deletes the game's file from touchHLE's folder, optionally with its save data, and disables its shortcuts. |
 
+**The app icon's menu.** A long press on touchHLE_MJ's own icon on the home screen lists "Options for …" for the four builds played most recently. Each opens the library at that build's options. The list is brought up to date whenever the library is opened or a game is started. Android gives apps no way to add entries to the long-press menu of a pinned shortcut; that menu belongs to the home screen.
+
 Most launchers draw the app's own icon as a small badge on the corner of a pinned shortcut. The version number is kept to the left of the icon so that the badge does not cover it.
 
 When touchHLE cannot start a build, for example because of a misspelt option, it shows the reason in a message.
@@ -33,7 +35,6 @@ What the library still lacks or does roughly, noted in the review of stage 7:
 * On the Android 17 emulator, a game copied into `touchHLE_apps` with `adb push` was not listed after the emulator had been restarted, by this build and by the stage 6 build alike. The file was readable and nothing was logged. Not seen on the Galaxy S22; not explained.
 * Adding a large file shows a message that cannot be cancelled, and leaving the screen while it runs loses the result message (the file is still added).
 * No search, other sort orders or grouping of the builds of one game; with many games the list is long.
-* The options are not reachable from a game's shortcut, only from the library.
 * Text and layout have been checked with the system font at 1.1 and 2.0 times, in portrait and landscape, and in both themes, on one phone. Tablets, TalkBack and right-to-left languages have not been checked.
 
 ## Files
@@ -55,6 +56,7 @@ Names, last-played times and per-build options chosen in the library are kept in
 * The name, version, bundle identifier and icon of each game come from touchHLE's own bundle code through one JNI function, `Bundle::summary_from_host_path` behind `AppBundle.nativeSummary`. Results are cached per file.
 * The emulator, `MainActivity`, runs in a process of its own (`:emulator`). The library starts it with the game's file name and options as intent extras, which `MainActivity.getArguments()` turns into touchHLE's command line. Starting a game ends whatever the emulator process was running before.
 * Shortcuts point at `LaunchActivity`, which looks up the build's current options and starts the emulator the same way.
+* The "Options for …" entries are dynamic shortcuts (`Shortcuts.refresh`) whose intent opens `LibraryActivity` with the action `org.touchhle.android.action.OPTIONS` and the game's file name in the `app` extra.
 * "Share…" offers the file through `DocumentsProvider`, the same provider that shows touchHLE's folder in the system file picker, as a document URI with a read grant for the app that receives it. touchHLE itself is left out of the share sheet.
 * "Forget me…" calls the Rust score client through a second JNI function, `ScoreServer.nativeForget`, so that the request is signed and sent exactly as the games send theirs.
 * The library follows the system's light or dark theme on Android 10 and later, and is drawn again when it changes. With large text the buttons move below the title.
