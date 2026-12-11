@@ -28,6 +28,12 @@ mod bundle;
 
 pub use bundle::BundleData;
 
+/// Build the file tree of an app bundle and drop it, for fuzzing.
+#[cfg(feature = "fuzzing")]
+pub fn build_bundle_tree(bundle_data: BundleData) {
+    let _ = bundle_data.into_fs_node();
+}
+
 use crate::fs::bundle::{IpaFile, IpaFileRef};
 use crate::paths;
 use std::collections::HashMap;

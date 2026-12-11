@@ -29,6 +29,8 @@ path = "src/bin.rs"
 [features]
 default = ["static"]
 static = ["sdl2/bundled", "sdl2/static-link", "touchHLE_openal_soft_wrapper/static"]
+# Entry points for the fuzz targets in fuzz/.
+fuzzing = []
 
 # See more keys and their definitions at https://doc.rust-lang.org/cargo/reference/manifest.html
 

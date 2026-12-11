@@ -40,6 +40,8 @@ mod environment;
 mod font;
 mod frameworks;
 mod fs;
+#[cfg(feature = "fuzzing")]
+pub mod fuzzing;
 mod gdb;
 mod gles;
 mod image;
