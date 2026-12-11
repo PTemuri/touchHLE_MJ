@@ -10,10 +10,10 @@ use std::ops::{Add, Mul, Sub};
 use crate::dyld::{export_c_func, FunctionExports};
 use crate::frameworks::core_foundation::{CFRelease, CFRetain, CFTypeRef};
 use crate::frameworks::core_graphics::cg_color_space::{
-    kCGColorSpaceGenericRGB, CGColorSpaceHostObject, CGColorSpaceRef,
+    kCGColorSpaceGenericRGB, CGColorSpaceCreateDeviceRGB, CGColorSpaceHostObject, CGColorSpaceRef,
 };
 use crate::frameworks::core_graphics::CGFloat;
-use crate::mem::MutPtr;
+use crate::mem::{guest_size_of, ConstPtr, GuestUSize, MutPtr};
 use crate::objc::{objc_classes, ClassExports, HostObject, ObjC};
 use crate::Environment;
 
@@ -120,6 +120,53 @@ fn CGColorCreateGenericRGB(
     from_rgba(env, (r, g, b, a))
 }
 
+fn CGColorCreateCopyWithAlpha(
+    env: &mut Environment,
+    color: CGColorRef,
+    alpha: CGFloat,
+) -> CGColorRef {
+    let (r, g, b, _) = to_rgba(&env.objc, color);
+    from_rgba(env, (r, g, b, alpha))
+}
+
+fn CGColorGetAlpha(env: &mut Environment, color: CGColorRef) -> CGFloat {
+    to_rgba(&env.objc, color).3
+}
+
+fn CGColorGetNumberOfComponents(_env: &mut Environment, _color: CGColorRef) -> GuestUSize {
+    4
+}
+
+/// The buffer stays valid while the color exists, as on iOS.
+fn CGColorGetComponents(env: &mut Environment, color: CGColorRef) -> ConstPtr<CGFloat> {
+    let (r, g, b, a) = to_rgba(&env.objc, color);
+    let buffer = match env
+        .framework_state
+        .core_graphics
+        .color_components
+        .get(&color)
+    {
+        Some(&buffer) => buffer,
+        None => {
+            let buffer = env.mem.alloc(4 * guest_size_of::<CGFloat>()).cast();
+            env.framework_state
+                .core_graphics
+                .color_components
+                .insert(color, buffer);
+            buffer
+        }
+    };
+    for (i, component) in [r, g, b, a].into_iter().enumerate() {
+        env.mem.write(buffer + i as GuestUSize, component);
+    }
+    buffer.cast_const()
+}
+
+fn CGColorGetColorSpace(env: &mut Environment, _color: CGColorRef) -> CGColorSpaceRef {
+    let space = CGColorSpaceCreateDeviceRGB(env);
+    crate::objc::autorelease(env, space)
+}
+
 fn CGColorEqualToColor(env: &mut Environment, a: CGColorRef, b: CGColorRef) -> bool {
     to_rgba(&env.objc, a) == to_rgba(&env.objc, b)
 }
@@ -130,6 +177,11 @@ pub const FUNCTIONS: FunctionExports = &[
     export_c_func!(CGColorCreate(_, _)),
     export_c_func!(CGColorCreateGenericRGB(_, _, _, _)),
     export_c_func!(CGColorEqualToColor(_, _)),
+    export_c_func!(CGColorCreateCopyWithAlpha(_, _)),
+    export_c_func!(CGColorGetAlpha(_)),
+    export_c_func!(CGColorGetNumberOfComponents(_)),
+    export_c_func!(CGColorGetComponents(_)),
+    export_c_func!(CGColorGetColorSpace(_)),
 ];
 
 /// Shortcut for use by `UIColor`: directly construct a `CGColor` instance from

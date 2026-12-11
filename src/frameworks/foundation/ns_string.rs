@@ -1463,6 +1463,20 @@ pub const CLASSES: ClassExports = objc_classes! {
     this
 }
 
+// The bytes are copied, so they can be freed at once.
+- (id)initWithBytesNoCopy:(MutPtr<u8>)bytes
+                   length:(NSUInteger)len
+                 encoding:(NSStringEncoding)encoding
+             freeWhenDone:(bool)free_when_done {
+    let result: id = msg![env; this initWithBytes:(bytes.cast_const())
+                                           length:len
+                                         encoding:encoding];
+    if free_when_done {
+        env.mem.free(bytes.cast());
+    }
+    result
+}
+
 - (id)initWithCharacters:(ConstPtr<unichar>)characters length:(NSUInteger)len {
     assert!(!characters.is_null());
     let num_bytes = len * 2;

@@ -520,6 +520,7 @@ fn substitute_classes(
         || name.starts_with("AltAds")
         || name == "Crittercism"
         || name == "VGVunglePub"
+        || name == "Kiip"
         || name.starts_with("FB") // Facebook
         || name.starts_with("Flurry")
         || name.starts_with("Mobclix")

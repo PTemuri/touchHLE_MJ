@@ -194,6 +194,11 @@ pub const CLASSES: ClassExports = objc_classes! {
         .as_secs_f64()
 }
 
+// The iOS 4 name for addTimeInterval:.
+- (id)dateByAddingTimeInterval:(NSTimeInterval)seconds {
+    msg![env; this addTimeInterval:seconds]
+}
+
 - (id)addTimeInterval:(NSTimeInterval)seconds {
     let interval = env.objc.borrow::<NSDateHostObject>(this).time_interval + seconds;
     let date = msg_class![env; NSDate date];

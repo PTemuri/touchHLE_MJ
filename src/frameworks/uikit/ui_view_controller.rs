@@ -176,6 +176,12 @@ pub const CLASSES: ClassExports = objc_classes! {
 }
 
 // Usually overridden by the application
+// UIInterfaceOrientation. View controllers turn with the status bar.
+- (NSInteger)interfaceOrientation {
+    let app: id = msg_class![env; UIApplication sharedApplication];
+    msg![env; app statusBarOrientation]
+}
+
 - (())viewDidLoad {
     log_dbg!("[(UIViewController*){:?} viewDidLoad]", this);
 }

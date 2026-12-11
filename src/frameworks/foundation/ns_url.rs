@@ -329,6 +329,20 @@ pub const CLASSES: ClassExports = objc_classes! {
     msg![env; ns_string getFileSystemRepresentation:buffer maxLength:buffer_size]
 }
 
+- (id)URLByAppendingPathComponent:(id)path_component { // NSString *
+    let NSURLHostObject::OtherURL { ns_string } = *env.objc.borrow(this) else {
+        return msg![env; this URLByAppendingPathComponent:path_component isDirectory:false];
+    };
+    let url = to_rust_string(env, ns_string);
+    let component = to_rust_string(env, path_component);
+    let end = url.find(['?', '#']).unwrap_or(url.len());
+    let (base, rest) = url.split_at(end);
+    let separator = if base.ends_with('/') { "" } else { "/" };
+    let new = format!("{}{}{}{}", base, separator, component.trim_start_matches('/'), rest);
+    let new = from_rust_string(env, new);
+    msg_class![env; NSURL URLWithString:new]
+}
+
 - (id)URLByAppendingPathComponent:(id)path_component // NSString *
                       isDirectory:(bool)is_directory {
     let &NSURLHostObject::FileURL { ns_string, .. } = env.objc.borrow(this) else {

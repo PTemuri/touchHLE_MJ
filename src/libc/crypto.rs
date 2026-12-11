@@ -38,6 +38,16 @@ impl State {
     }
 }
 
+/// The bytes a function was given. C allows a null pointer with a length of
+/// zero, as NSData gives for empty data.
+fn input(env: &Environment, data: ConstVoidPtr, len: GuestUSize) -> Vec<u8> {
+    if len == 0 {
+        Vec::new()
+    } else {
+        env.mem.bytes_at(data.cast(), len).to_vec()
+    }
+}
+
 fn CC_MD5_Init(env: &mut Environment, ctx: MutPtr<CC_MD5_CTX>) -> i32 {
     log_once!("Warning: CC_MD5_Init doesn't update side effects! (internal changes to CC_MD5_CTX are not done)");
     assert!(!State::get_mut(env).md5_contexts.contains_key(&ctx));
@@ -52,8 +62,9 @@ fn CC_MD5_Update(
     len: u32,
 ) -> i32 {
     log_once!("Warning: CC_MD5_Update doesn't update side effects! (internal changes to CC_MD5_CTX are not done)");
+    let data = input(env, data, len);
     let hasher = env.libc_state.crypto.md5_contexts.get_mut(&ctx).unwrap();
-    hasher.update(env.mem.bytes_at(data.cast(), len));
+    hasher.update(data);
     1 // success
 }
 
@@ -67,7 +78,7 @@ fn CC_MD5_Final(env: &mut Environment, md: MutPtr<u8>, ctx: MutPtr<CC_MD5_CTX>) 
 
 fn CC_MD5(env: &mut Environment, data: ConstVoidPtr, len: u32, md: MutPtr<u8>) -> MutPtr<u8> {
     let mut hasher = Md5::new();
-    hasher.update(env.mem.bytes_at(data.cast(), len));
+    hasher.update(input(env, data, len));
     let digest = hasher.finalize();
     env.mem.bytes_at_mut(md, 16).copy_from_slice(&digest[..]);
     md
@@ -79,8 +90,9 @@ fn CC_SHA1_Init(env: &mut Environment, ctx: MutVoidPtr) -> i32 {
 }
 
 fn CC_SHA1_Update(env: &mut Environment, ctx: MutVoidPtr, data: ConstVoidPtr, len: u32) -> i32 {
+    let data = input(env, data, len);
     let hasher = env.libc_state.crypto.sha1_contexts.get_mut(&ctx).unwrap();
-    hasher.update(env.mem.bytes_at(data.cast(), len));
+    hasher.update(data);
     1
 }
 
@@ -93,7 +105,7 @@ fn CC_SHA1_Final(env: &mut Environment, md: MutPtr<u8>, ctx: MutVoidPtr) -> i32 
 
 fn CC_SHA256(env: &mut Environment, data: ConstVoidPtr, len: u32, md: MutPtr<u8>) -> MutPtr<u8> {
     let mut hasher = Sha256::new();
-    hasher.update(env.mem.bytes_at(data.cast(), len));
+    hasher.update(input(env, data, len));
     let digest = hasher.finalize();
     env.mem.bytes_at_mut(md, 32).copy_from_slice(&digest[..]);
     md
@@ -101,14 +113,14 @@ fn CC_SHA256(env: &mut Environment, data: ConstVoidPtr, len: u32, md: MutPtr<u8>
 
 fn CC_SHA1(env: &mut Environment, data: ConstVoidPtr, len: u32, md: MutPtr<u8>) -> MutPtr<u8> {
     let mut hasher = Sha1::new();
-    hasher.update(env.mem.bytes_at(data.cast(), len));
+    hasher.update(input(env, data, len));
     let digest = hasher.finalize();
     env.mem.bytes_at_mut(md, 20).copy_from_slice(&digest[..]);
     md
 }
 
 fn CC_SHA512(env: &mut Environment, data: ConstVoidPtr, len: u32, md: MutPtr<u8>) -> MutPtr<u8> {
-    let digest = Sha512::digest(env.mem.bytes_at(data.cast(), len));
+    let digest = Sha512::digest(input(env, data, len));
     env.mem.bytes_at_mut(md, 64).copy_from_slice(&digest[..]);
     md
 }
@@ -167,8 +179,8 @@ fn CCHmac(
     data_length: GuestUSize,
     mac_out: MutVoidPtr,
 ) {
-    let key = env.mem.bytes_at(key.cast(), key_length).to_vec();
-    let data = env.mem.bytes_at(data.cast(), data_length).to_vec();
+    let key = input(env, key, key_length);
+    let data = input(env, data, data_length);
     write_hmac(env, algorithm, &key, &data, mac_out);
 }
 
@@ -202,7 +214,7 @@ fn CCHmacInit(
     key: ConstVoidPtr,
     key_length: GuestUSize,
 ) {
-    let key = env.mem.bytes_at(key.cast(), key_length).to_vec();
+    let key = input(env, key, key_length);
     State::get_mut(env).hmac_contexts.insert(
         ctx,
         HmacContext {
@@ -219,7 +231,7 @@ fn CCHmacUpdate(
     data: ConstVoidPtr,
     data_length: GuestUSize,
 ) {
-    let data = env.mem.bytes_at(data.cast(), data_length).to_vec();
+    let data = input(env, data, data_length);
     State::get_mut(env)
         .hmac_contexts
         .get_mut(&ctx)

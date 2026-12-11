@@ -209,6 +209,36 @@ pub const CLASSES: ClassExports = objc_classes! {
             Token::Field('H', length @ (1 | 2)) => (greg_date.hours.into(), length),
             Token::Field('m', length @ (1 | 2)) => (greg_date.minutes.into(), length),
             Token::Field('s', length @ (1 | 2)) => (greg_date.seconds as i64, length),
+            Token::Field('S', length) => {
+                let fraction = greg_date.seconds - greg_date.seconds.floor();
+                ((fraction * 10f64.powi(length as i32)) as i64, length)
+            }
+            Token::Field('h', length @ (1 | 2)) => {
+                let hours = i64::from(greg_date.hours) % 12;
+                (if hours == 0 { 12 } else { hours }, length)
+            }
+            Token::Field('a', _) => {
+                res.push_str(if greg_date.hours < 12 { "AM" } else { "PM" });
+                continue;
+            }
+            Token::Field('E', length) => {
+                const DAYS: [&str; 7] = ["Monday", "Tuesday", "Wednesday", "Thursday", "Friday", "Saturday", "Sunday"];
+                // The reference date, 1 January 2001, was a Monday.
+                let day = DAYS[(ti / 86400.0).floor().rem_euclid(7.0) as usize];
+                res.push_str(if length >= 4 { day } else { &day[..3] });
+                continue;
+            }
+            Token::Field('M', length @ 3..) => {
+                const MONTHS: [&str; 12] = ["January", "February", "March", "April", "May", "June", "July", "August", "September", "October", "November", "December"];
+                let month = MONTHS[(greg_date.month - 1) as usize];
+                res.push_str(if length >= 4 { month } else { &month[..3] });
+                continue;
+            }
+            // Dates are formatted in UTC.
+            Token::Field('Z', _) => {
+                res.push_str("+0000");
+                continue;
+            }
             Token::Field(pattern, _) => {
                 unimplemented!("date string contains unsubstituted format pattern: {pattern}")
             }

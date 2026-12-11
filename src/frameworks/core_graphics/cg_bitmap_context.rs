@@ -11,8 +11,8 @@ use super::cg_color_space::{
 };
 use super::cg_context::{
     kCGBlendModeCopy, kCGBlendModeDarken, kCGBlendModeLighten, kCGBlendModeMultiply,
-    kCGBlendModeNormal, kCGBlendModeScreen, CGBlendMode, CGContextHostObject, CGContextRef,
-    CGContextSubclass,
+    kCGBlendModeNormal, kCGBlendModePlusLighter, kCGBlendModeScreen, kCGTextFill, CGBlendMode,
+    CGContextHostObject, CGContextRef, CGContextSubclass, CGTextDrawingMode, ClipMask,
 };
 use super::cg_image::{
     self, kCGBitmapAlphaInfoMask, kCGBitmapByteOrderMask, kCGImageAlphaFirst, kCGImageAlphaLast,
@@ -26,6 +26,7 @@ use crate::image::{gamma_decode, gamma_encode, Image};
 use crate::mem::{GuestUSize, Mem, MutVoidPtr, Ptr};
 use crate::objc::ObjC;
 use crate::Environment;
+use std::rc::Rc;
 
 #[derive(Copy, Clone)]
 pub(super) struct CGBitmapContextData {
@@ -92,6 +93,8 @@ pub fn CGBitmapContextCreate(
         blend_mode: kCGBlendModeNormal,
         text_transform: None,
         state_stack: Vec::new(),
+        clip: None,
+        text_drawing_mode: kCGTextFill,
     };
     let isa = env
         .objc
@@ -129,26 +132,40 @@ pub fn CGBitmapContextCreateImage(env: &mut Environment, context: CGContextRef) 
     // support any bitmap format.
     let host_obj = env.objc.borrow::<CGContextHostObject>(context);
     let CGContextSubclass::CGBitmapContext(bitmap_data) = host_obj.subclass;
-    assert!(
-        bitmap_data.bits_per_component == 8
-            && bitmap_data.bytes_per_row == bitmap_data.width * 4
-            && bitmap_data.color_space == kCGColorSpaceGenericRGB
-            && matches!(
-                bitmap_data.alpha_info,
-                kCGImageAlphaNoneSkipLast | kCGImageAlphaPremultipliedLast
+    let size = (bitmap_data.width, bitmap_data.height);
+    let pixels = if bitmap_data.bits_per_component == 8
+        && bitmap_data.bytes_per_row == bitmap_data.width * 4
+        && bitmap_data.color_space == kCGColorSpaceGenericRGB
+        && matches!(
+            bitmap_data.alpha_info,
+            kCGImageAlphaNoneSkipLast | kCGImageAlphaPremultipliedLast
+        ) {
+        env.mem
+            .bytes_at(
+                bitmap_data.data.cast(),
+                bitmap_data.bytes_per_row * bitmap_data.height,
             )
-    );
-    let pixels = env
-        .mem
-        .bytes_at(
-            bitmap_data.data.cast(),
-            bitmap_data.bytes_per_row * bitmap_data.height,
-        )
-        .to_vec();
-    cg_image::from_image(
-        env,
-        Image::from_pixel_vec(pixels, (bitmap_data.width, bitmap_data.height)),
-    )
+            .to_vec()
+    } else {
+        // Any other layout is converted to RGBA, row by row.
+        let bytes_per_pixel = bytes_per_pixel(&bitmap_data) as usize;
+        let (r, g, b, a) = pixel_offsets(&bitmap_data);
+        let alpha_only = bitmap_data.alpha_info == kCGImageAlphaOnly;
+        let source = get_pixels(&bitmap_data, &mut env.mem);
+        let mut pixels = Vec::with_capacity(size.0 as usize * size.1 as usize * 4);
+        for row in source.chunks(bitmap_data.bytes_per_row as usize) {
+            for pixel in row[..size.0 as usize * bytes_per_pixel].chunks(bytes_per_pixel) {
+                let alpha = a.map_or(255, |a| pixel[a]);
+                if alpha_only {
+                    pixels.extend_from_slice(&[0, 0, 0, alpha]);
+                } else {
+                    pixels.extend_from_slice(&[pixel[r], pixel[g], pixel[b], alpha]);
+                }
+            }
+        }
+        pixels
+    };
+    cg_image::from_image(env, Image::from_pixel_vec(pixels, size))
 }
 
 fn components_for_rgb(bitmap_info: CGBitmapInfo) -> Result<GuestUSize, ()> {
@@ -250,6 +267,15 @@ fn blend_premultiplied(
 ) -> (f32, f32, f32, f32) {
     if blend_mode == kCGBlendModeCopy {
         return fg;
+    }
+    // Adds the colors, as additive light does.
+    if blend_mode == kCGBlendModePlusLighter {
+        return (
+            (bg.0 + fg.0).min(1.0),
+            (bg.1 + fg.1).min(1.0),
+            (bg.2 + fg.2).min(1.0),
+            (bg.3 + fg.3).min(1.0),
+        );
     }
     // Blend
     let blend_res = match blend_mode {
@@ -414,6 +440,8 @@ pub struct CGBitmapContextDrawer<'a> {
     rgb_fill_color: (CGFloat, CGFloat, CGFloat, CGFloat),
     blend_mode: CGBlendMode,
     transform: CGAffineTransform,
+    clip: Option<Rc<ClipMask>>,
+    text_drawing_mode: CGTextDrawingMode,
     pixels: &'a mut [u8],
 }
 impl CGBitmapContextDrawer<'_> {
@@ -427,8 +455,11 @@ impl CGBitmapContextDrawer<'_> {
             rgb_fill_color,
             transform,
             blend_mode,
+            ref clip,
+            text_drawing_mode,
             ..
         } = objc.borrow(context);
+        let clip = clip.clone();
 
         let pixels = get_pixels(&bitmap_info, mem);
 
@@ -437,10 +468,17 @@ impl CGBitmapContextDrawer<'_> {
             rgb_fill_color,
             blend_mode,
             transform,
+            clip,
+            text_drawing_mode,
             pixels,
         }
     }
 
+    /// Whether text drawn now is filled.
+    pub fn fills_text(&self) -> bool {
+        // The fill modes are those with bit 0 clear, apart from invisible (3).
+        matches!(self.text_drawing_mode, 0 | 2 | 4 | 6)
+    }
     pub fn width(&self) -> GuestUSize {
         self.bitmap_info.width
     }
@@ -473,6 +511,30 @@ impl CGBitmapContextDrawer<'_> {
         color: (CGFloat, CGFloat, CGFloat, CGFloat),
         blend: bool,
     ) {
+        let (mut color, mut blend) = (color, blend);
+        if let Some(clip) = &self.clip {
+            let (x, y) = coords;
+            if x < 0 || y < 0 || x >= self.width() as i32 || y >= self.height() as i32 {
+                return;
+            }
+            let coverage = clip.coverage[y as usize * self.width() as usize + x as usize];
+            if coverage == 0 {
+                return;
+            }
+            if coverage != 255 {
+                let coverage = coverage as CGFloat / 255.0;
+                color = match self.bitmap_info.alpha_info {
+                    kCGImageAlphaPremultipliedLast | kCGImageAlphaPremultipliedFirst => (
+                        color.0 * coverage,
+                        color.1 * coverage,
+                        color.2 * coverage,
+                        color.3 * coverage,
+                    ),
+                    _ => (color.0, color.1, color.2, color.3 * coverage),
+                };
+                blend = true;
+            }
+        }
         put_pixel(
             &self.bitmap_info,
             self.pixels,
@@ -552,6 +614,8 @@ fn test_iter_transformed_pixels() {
             rgb_fill_color: (0.0, 0.0, 0.0, 0.0),
             blend_mode: kCGBlendModeNormal,
             transform,
+            clip: None,
+            text_drawing_mode: kCGTextFill,
             pixels: &mut [],
         }
     }
@@ -625,6 +689,29 @@ fn test_iter_transformed_pixels() {
 
 /// Implementation of `CGContextFillRect` (`clear` == [false]) and
 /// `CGContextClearRect` (`clear` == [true]) for `CGBitmapContext`.
+/// Narrow the clipping area to `rect`, where `coverage` gives for each point
+/// from (0,0) to (1,1) across the rectangle how much of it is inside.
+pub(super) fn clip(
+    env: &mut Environment,
+    context: CGContextRef,
+    rect: CGRect,
+    coverage: impl Fn(f32, f32) -> u8,
+) {
+    let drawer = CGBitmapContextDrawer::new(&env.objc, &mut env.mem, context);
+    let width = drawer.width() as usize;
+    let mut mask = vec![0u8; width * drawer.height() as usize];
+    for ((x, y), (within_x, within_y)) in drawer.iter_transformed_pixels(rect) {
+        let index = y as usize * width + x as usize;
+        let previous = drawer
+            .clip
+            .as_ref()
+            .map_or(255, |clip| clip.coverage[index]);
+        mask[index] = ((previous as u32 * coverage(within_x, within_y) as u32) / 255) as u8;
+    }
+    env.objc.borrow_mut::<CGContextHostObject>(context).clip =
+        Some(Rc::new(ClipMask { coverage: mask }));
+}
+
 pub(super) fn fill_rect(env: &mut Environment, context: CGContextRef, rect: CGRect, clear: bool) {
     let mut drawer = CGBitmapContextDrawer::new(&env.objc, &mut env.mem, context);
     let color = if clear {
@@ -635,6 +722,40 @@ pub(super) fn fill_rect(env: &mut Environment, context: CGContextRef, rect: CGRe
     // TODO: correct anti-aliasing
     for ((x, y), _) in drawer.iter_transformed_pixels(rect) {
         drawer.put_pixel((x, y), color, /* blend: */ !clear)
+    }
+}
+
+/// Fill every pixel of the bitmap with the color `color_at` gives for that
+/// pixel's center in user space, if any, blending as fills do.
+pub(super) fn fill_with(
+    env: &mut Environment,
+    context: CGContextRef,
+    color_at: impl Fn(CGPoint) -> Option<(CGFloat, CGFloat, CGFloat, CGFloat)>,
+) {
+    let mut drawer = CGBitmapContextDrawer::new(&env.objc, &mut env.mem, context);
+    let inverse = drawer.transform.invert();
+    let premultiplied = matches!(
+        drawer.bitmap_info.alpha_info,
+        kCGImageAlphaPremultipliedLast | kCGImageAlphaPremultipliedFirst
+    );
+    for y in 0..drawer.height() as i32 {
+        for x in 0..drawer.width() as i32 {
+            let point = inverse.apply_to_point(CGPoint {
+                x: x as CGFloat + 0.5,
+                y: y as CGFloat + 0.5,
+            });
+            let Some((r, g, b, a)) = color_at(point) else {
+                continue;
+            };
+            let multiply_by = if premultiplied { a } else { 1.0 };
+            let color = (
+                gamma_decode(r * multiply_by),
+                gamma_decode(g * multiply_by),
+                gamma_decode(b * multiply_by),
+                a,
+            );
+            drawer.put_pixel((x, y), color, /* blend: */ true);
+        }
     }
 }
 

@@ -55,6 +55,9 @@ pub struct MachO {
     /// This is used by get_end() to return the first address after the last
     /// segment in the executable.
     pub last_segment_end: u32,
+    /// Whether the code is for ARMv7 or later, which needs at least an iPhone
+    /// 3GS.
+    pub is_armv7: bool,
 }
 
 #[derive(Debug)]
@@ -451,6 +454,7 @@ impl MachO {
             return Err("Executable is not 32-bit!");
         }
         // TODO: Check cpusubtype (should be some flavour of ARMv6/ARMv7)
+        let is_armv7 = header.cpusubtype >= mach_object::CPU_SUBTYPE_ARM_V7;
 
         let split_segs = (header.flags & mach_object::MH_SPLIT_SEGS) != 0;
 
@@ -847,6 +851,7 @@ impl MachO {
             external_relocations,
             entry_point_pc,
             last_segment_end,
+            is_armv7,
         })
     }
 

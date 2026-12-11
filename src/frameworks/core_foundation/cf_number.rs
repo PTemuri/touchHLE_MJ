@@ -126,6 +126,10 @@ fn CFNumberGetValue(
     }
 }
 
+fn CFNumberGetType(env: &mut Environment, num: CFNumberRef) -> CFNumberType {
+    crate::frameworks::foundation::ns_value::cf_number_type(env, num)
+}
+
 fn CFNumberCompare(
     env: &mut Environment,
     num1: CFNumberRef,
@@ -164,6 +168,7 @@ pub const CONSTANTS: ConstantExports = &[
 pub const FUNCTIONS: FunctionExports = &[
     export_c_func!(CFNumberCreate(_, _, _)),
     export_c_func!(CFNumberGetValue(_, _, _)),
+    export_c_func!(CFNumberGetType(_)),
     export_c_func!(CFNumberCompare(_, _, _)),
     export_c_func!(CFBooleanGetValue(_)),
 ];

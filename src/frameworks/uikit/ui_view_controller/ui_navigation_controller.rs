@@ -5,10 +5,11 @@
  */
 //! `UINavigationController`.
 
+use crate::frameworks::core_graphics::CGRect;
 use crate::frameworks::foundation::{ns_array, NSUInteger};
 use crate::objc::{
-    autorelease, id, impl_HostObject_with_superclass, msg, nil, objc_classes, release, retain,
-    ClassExports, NSZonePtr, SEL,
+    autorelease, id, impl_HostObject_with_superclass, msg, msg_super, nil, objc_classes, release,
+    retain, ClassExports, NSZonePtr, SEL,
 };
 
 // TODO: navigation bar and toolbar
@@ -88,6 +89,34 @@ pub const CLASSES: ClassExports = objc_classes! {
     if responds {
         () = msg![env; delegate navigationController:this didShowViewController:view_controller animated:false];
     }
+}
+
+// The top controller's view may have been replaced since it was pushed, as
+// apps that put a view of their own in place of the one they started with
+// do. Show the current one.
+- (())viewWillAppear:(bool)animated {
+    let top_vc: id = msg![env; this topViewController];
+    if top_vc != nil {
+        let self_view: id = msg![env; this view];
+        let top_view: id = msg![env; top_vc view];
+        let superview: id = msg![env; top_view superview];
+        if superview != self_view {
+            let stack = env.objc.borrow::<UINavigationControllerHostObject>(this).navigation_stack.clone();
+            for vc in stack {
+                let vc_view = env.objc.borrow::<super::UIViewControllerHostObject>(vc).view;
+                if vc_view != nil && vc_view != top_view {
+                    let vc_superview: id = msg![env; vc_view superview];
+                    if vc_superview == self_view {
+                        () = msg![env; vc_view removeFromSuperview];
+                    }
+                }
+            }
+            let bounds: CGRect = msg![env; self_view bounds];
+            () = msg![env; top_view setFrame:bounds];
+            () = msg![env; self_view addSubview:top_view];
+        }
+    }
+    msg_super![env; this viewWillAppear:animated]
 }
 
 - (id)topViewController {

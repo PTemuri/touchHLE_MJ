@@ -560,7 +560,66 @@ pub const CLASSES: ClassExports = objc_classes! {
 
 @end
 
+// Numbers are kept as an NSNumber's are: whole numbers as 64-bit integers, so
+// that they print exactly, and others as doubles. Decimal arithmetic is not
+// available.
+@implementation NSDecimalNumber: NSNumber
+
++ (id)decimalNumberWithString:(id)string { // NSString *
+    let new: id = msg![env; this alloc];
+    let new: id = msg![env; new initWithString:string];
+    autorelease(env, new)
+}
+
++ (id)notANumber {
+    let new: id = msg![env; this alloc];
+    let new: id = msg![env; new initWithDouble:(f64::NAN)];
+    autorelease(env, new)
+}
+
++ (id)zero {
+    let new: id = msg![env; this alloc];
+    let new: id = msg![env; new initWithLongLong:0i64];
+    autorelease(env, new)
+}
+
++ (id)one {
+    let new: id = msg![env; this alloc];
+    let new: id = msg![env; new initWithLongLong:1i64];
+    autorelease(env, new)
+}
+
+- (id)initWithString:(id)string { // NSString *
+    let text = if string == nil {
+        String::new()
+    } else {
+        ns_string::to_rust_string(env, string).trim().to_string()
+    };
+    if let Ok(value) = text.parse::<i64>() {
+        return msg![env; this initWithLongLong:value];
+    }
+    let value = text.parse::<f64>().unwrap_or(f64::NAN);
+    msg![env; this initWithDouble:value]
+}
+
+@end
+
 };
+
+/// The type `CFNumberGetType` reports: the smallest signed type that holds
+/// every value of the stored one, as in Core Foundation.
+pub fn cf_number_type(env: &mut Environment, number: id) -> CFNumberType {
+    match env.objc.borrow::<NSNumberHostObject>(number) {
+        NSNumberHostObject::Bool(_) | NSNumberHostObject::Char(_) => kCFNumberCharType,
+        NSNumberHostObject::Short(_) => kCFNumberSInt16Type,
+        NSNumberHostObject::Int(_) | NSNumberHostObject::UnsignedShort(_) => kCFNumberSInt32Type,
+        NSNumberHostObject::LongLong(_)
+        | NSNumberHostObject::UnsignedInt(_)
+        | NSNumberHostObject::UnsignedLongLong(_) => kCFNumberSInt64Type,
+        NSNumberHostObject::Float(_) => kCFNumberFloat32Type,
+        NSNumberHostObject::Double(_) => kCFNumberFloat64Type,
+    }
+}
 
 pub fn is_conversion_lossless(env: &mut Environment, this: id, type_: CFNumberType) -> bool {
     let num = env.objc.borrow::<NSNumberHostObject>(this);

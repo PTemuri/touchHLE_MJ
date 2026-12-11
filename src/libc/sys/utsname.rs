@@ -46,6 +46,7 @@ fn uname(env: &mut Environment, name: MutPtr<utsname>) -> i32 {
     // Same as sysctlbyname 'hw.machine'
     let machine = b"iPhone1,1\0";
     uts_name.machine[..machine.len()].copy_from_slice(machine);
+    env.mem.write(name, uts_name);
 
     0 // Success
 }

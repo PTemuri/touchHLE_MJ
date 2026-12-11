@@ -160,6 +160,18 @@ pub const CLASSES: ClassExports = objc_classes! {
     autorelease(env, new)
 }
 
+- (id)fontWithSize:(CGFloat)size {
+    let &UIFontHostObject { kind, ref name, .. } = env.objc.borrow(this);
+    let host_object = UIFontHostObject {
+        size,
+        kind,
+        name: name.clone(),
+    };
+    let class = crate::objc::ObjC::read_isa(this, &env.mem);
+    let new = env.objc.alloc_object(class, Box::new(host_object), &mut env.mem);
+    autorelease(env, new)
+}
+
 - (CGFloat)pointSize {
     env.objc.borrow::<UIFontHostObject>(this).size
 }
@@ -296,6 +308,9 @@ pub fn draw_font_glyph(
     clip_x: Option<Range<f32>>,
     clip_y: Option<Range<f32>>,
 ) {
+    if !drawer.fills_text() {
+        return;
+    }
     let mut glyph_rect = {
         let (x, y) = raster_glyph.origin();
         let (width, height) = raster_glyph.dimensions();

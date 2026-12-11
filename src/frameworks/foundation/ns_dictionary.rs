@@ -330,6 +330,10 @@ fn init_with_dictionary_common(
     other_dict: id,
     copy_items: bool,
 ) -> id {
+    if other_dict == nil {
+        *env.objc.borrow_mut(this) = <DictionaryHostObject as Default>::default();
+        return this;
+    }
     let other_host_object: DictionaryHostObject = std::mem::take(env.objc.borrow_mut(other_dict));
 
     let mut host_object = <DictionaryHostObject as Default>::default();
@@ -458,6 +462,15 @@ pub const CLASSES: ClassExports = objc_classes! {
     autorelease(env, new_dict)
 }
 
+// Used by dictionary literals.
++ (id)dictionaryWithObjects:(ConstPtr<id>)objects
+                    forKeys:(ConstPtr<id>)keys
+                      count:(NSUInteger)count {
+    let new: id = msg![env; this alloc];
+    let new: id = msg![env; new initWithObjects:objects forKeys:keys count:count];
+    autorelease(env, new)
+}
+
 - (id)allValues {
     let keys: id = msg![env; this allKeys];
     let keys = env.objc.borrow::<ArrayHostObject>(keys).array.clone();
@@ -470,6 +483,20 @@ pub const CLASSES: ClassExports = objc_classes! {
         .collect();
     let values = ns_array::from_vec(env, values);
     autorelease(env, values)
+}
+
+- (id)initWithObjects:(ConstPtr<id>)objects
+              forKeys:(ConstPtr<id>)keys
+                count:(NSUInteger)count {
+    let mut host_object = <DictionaryHostObject as Default>::default();
+    for i in 0..count {
+        let key: id = env.mem.read(keys + i);
+        let object: id = env.mem.read(objects + i);
+        assert!(key != nil && object != nil); // TODO: raise proper exception
+        host_object.insert(env, key, object, /* copy_key: */ true);
+    }
+    *env.objc.borrow_mut(this) = host_object;
+    this
 }
 
 - (())enumerateKeysAndObjectsUsingBlock:(MutVoidPtr)block {
@@ -902,6 +929,13 @@ pub const CLASSES: ClassExports = objc_classes! {
     let mut host_obj: DictionaryHostObject = std::mem::take(env.objc.borrow_mut(this));
     host_obj.remove(env, key);
     *env.objc.borrow_mut(this) = host_obj;
+}
+
+- (())removeObjectsForKeys:(id)keys { // NSArray *
+    let keys = env.objc.borrow::<ArrayHostObject>(keys).array.clone();
+    for key in keys {
+        () = msg![env; this removeObjectForKey:key];
+    }
 }
 
 - (())removeAllObjects {

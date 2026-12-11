@@ -15,20 +15,23 @@ use super::cg_color_space::{
 };
 use super::cg_font::{CGFontHostObject, CGFontRef, CGFontRelease, CGFontRetain, CGGlyph};
 use super::cg_geometry::CGPointZero;
-use super::cg_image::CGImageRef;
+use super::cg_image::{self, CGImageRef};
 use super::{cg_bitmap_context, cg_color, CGFloat, CGPoint, CGRect, CGSize};
 use crate::dyld::{export_c_func, FunctionExports};
 use crate::frameworks::core_foundation::{CFRelease, CFRetain, CFTypeRef};
 use crate::frameworks::uikit;
-use crate::mem::{ConstPtr, GuestUSize};
+use crate::mem::{ConstPtr, ConstVoidPtr, GuestUSize};
 use crate::objc::{objc_classes, ClassExports, HostObject};
 use crate::Environment;
+use std::rc::Rc;
 
 type CGInterpolationQuality = i32;
 
-type CGTextDrawingMode = i32;
-const kCGTextFill: CGTextDrawingMode = 0;
-const kCGTextFillStroke: CGTextDrawingMode = 2;
+pub(super) type CGTextDrawingMode = i32;
+pub(super) const kCGTextFill: CGTextDrawingMode = 0;
+pub(super) const kCGTextFillStroke: CGTextDrawingMode = 2;
+const kCGTextFillStrokeClip: CGTextDrawingMode = 6;
+const kCGTextFillClip: CGTextDrawingMode = 4;
 
 pub type CGBlendMode = i32;
 pub const kCGBlendModeNormal: CGBlendMode = 0;
@@ -39,6 +42,7 @@ pub const kCGBlendModeOverlay: CGBlendMode = 3;
 pub const kCGBlendModeDarken: CGBlendMode = 4;
 pub const kCGBlendModeLighten: CGBlendMode = 5;
 pub const kCGBlendModeCopy: CGBlendMode = 17;
+pub const kCGBlendModePlusLighter: CGBlendMode = 27;
 
 pub const CLASSES: ClassExports = objc_classes! {
 
@@ -71,7 +75,14 @@ type ContextState = (
     CGFontRef,                            // font
     CGFloat,                              // font size
     CGBlendMode,                          // blend mode
+    Option<Rc<ClipMask>>,                 // clip
 );
+
+/// The clipping area, one coverage value per pixel of the bitmap: 0 is outside
+/// and 255 fully inside.
+pub(super) struct ClipMask {
+    pub(super) coverage: Vec<u8>,
+}
 
 pub(super) struct CGContextHostObject {
     pub(super) subclass: CGContextSubclass,
@@ -84,6 +95,8 @@ pub(super) struct CGContextHostObject {
     /// Text transform.
     pub(super) text_transform: Option<CGAffineTransform>,
     pub(super) state_stack: Vec<ContextState>,
+    pub(super) clip: Option<Rc<ClipMask>>,
+    pub(super) text_drawing_mode: CGTextDrawingMode,
 }
 impl HostObject for CGContextHostObject {}
 
@@ -212,16 +225,41 @@ fn CGContextClipToRect(env: &mut Environment, context: CGContextRef, rect: CGRec
     if rect.origin == CGPointZero
         && rect.size.height == CGBitmapContextGetHeight(env, context) as f32
         && rect.size.width == CGBitmapContextGetWidth(env, context) as f32
-    {
-        assert!(env
+        && env
             .objc
-            .borrow_mut::<CGContextHostObject>(context)
+            .borrow::<CGContextHostObject>(context)
             .transform
-            .is_identity());
+            .is_identity()
+    {
         // All good, clipping is not needed!
         return;
     }
-    todo!();
+    cg_bitmap_context::clip(env, context, rect, |_, _| 255);
+}
+
+/// A grayscale mask's value, or an alpha-only one's alpha, gives how much of
+/// each pixel later drawing covers.
+fn CGContextClipToMask(
+    env: &mut Environment,
+    context: CGContextRef,
+    rect: CGRect,
+    mask: CGImageRef,
+) {
+    let image = cg_image::borrow_image(&env.objc, mask);
+    let (width, height) = image.dimensions();
+    let samples: Vec<u8> = (0..height as i32)
+        .flat_map(|y| (0..width as i32).map(move |x| (x, y)))
+        .map(|coords| {
+            let (r, _, _, a) = image.get_pixel(coords).unwrap_or((0.0, 0.0, 0.0, 0.0));
+            (r * a * 255.0).round() as u8
+        })
+        .collect();
+    cg_bitmap_context::clip(env, context, rect, |x, y| {
+        let x = ((width as f32 * x) as usize).min(width as usize - 1);
+        // Images are stored top to bottom, the bitmap bottom to top.
+        let y = ((height as f32 * (1.0 - y)) as usize).min(height as usize - 1);
+        samples[y * width as usize + x]
+    });
 }
 
 pub fn CGContextConcatCTM(
@@ -276,6 +314,7 @@ fn CGContextSaveGState(env: &mut Environment, context: CGContextRef) {
         host_obj.font,
         host_obj.font_size,
         host_obj.blend_mode,
+        host_obj.clip.clone(),
     ));
     CGFontRetain(env, env.objc.borrow::<CGContextHostObject>(context).font);
 }
@@ -294,6 +333,7 @@ fn CGContextRestoreGState(env: &mut Environment, context: CGContextRef) {
     host_obj.font = state.2;
     host_obj.font_size = state.3;
     host_obj.blend_mode = state.4;
+    host_obj.clip = state.5;
 }
 
 fn CGContextSetInterpolationQuality(
@@ -307,6 +347,71 @@ fn CGContextSetInterpolationQuality(
         quality
     );
 }
+/// Rendering hints. Drawing is the same whatever they are set to.
+fn CGContextSetShouldAntialias(_env: &mut Environment, context: CGContextRef, value: bool) {
+    log_dbg!(
+        "TODO: CGContextSetShouldAntialias({:?}, {})",
+        context,
+        value
+    );
+}
+
+fn CGContextSetAllowsFontSmoothing(_env: &mut Environment, context: CGContextRef, value: bool) {
+    log_dbg!(
+        "TODO: CGContextSetAllowsFontSmoothing({:?}, {})",
+        context,
+        value
+    );
+}
+
+fn CGContextSetAllowsFontSubpixelPositioning(
+    _env: &mut Environment,
+    context: CGContextRef,
+    value: bool,
+) {
+    log_dbg!(
+        "TODO: CGContextSetAllowsFontSubpixelPositioning({:?}, {})",
+        context,
+        value
+    );
+}
+
+fn CGContextSetShouldSubpixelPositionFonts(
+    _env: &mut Environment,
+    context: CGContextRef,
+    value: bool,
+) {
+    log_dbg!(
+        "TODO: CGContextSetShouldSubpixelPositionFonts({:?}, {})",
+        context,
+        value
+    );
+}
+
+fn CGContextSetAllowsFontSubpixelQuantization(
+    _env: &mut Environment,
+    context: CGContextRef,
+    value: bool,
+) {
+    log_dbg!(
+        "TODO: CGContextSetAllowsFontSubpixelQuantization({:?}, {})",
+        context,
+        value
+    );
+}
+
+fn CGContextSetShouldSubpixelQuantizeFonts(
+    _env: &mut Environment,
+    context: CGContextRef,
+    value: bool,
+) {
+    log_dbg!(
+        "TODO: CGContextSetShouldSubpixelQuantizeFonts({:?}, {})",
+        context,
+        value
+    );
+}
+
 fn CGContextSetAllowsAntialiasing(_env: &mut Environment, context: CGContextRef, allow: bool) {
     log!(
         "TODO: CGContextSetAllowsAntialiasing({:?}, {})",
@@ -336,12 +441,26 @@ fn CGContextSetFontSize(env: &mut Environment, context: CGContextRef, size: CGFl
         .font_size = size;
 }
 
+/// Text is filled in the modes that fill it. Strokes are not drawn, and the
+/// clipping modes do not clip.
 fn CGContextSetTextDrawingMode(
-    _env: &mut Environment,
-    _context: CGContextRef,
+    env: &mut Environment,
+    context: CGContextRef,
     mode: CGTextDrawingMode,
 ) {
-    assert!(mode == kCGTextFill || mode == kCGTextFillStroke); // TODO: support other modes
+    if !matches!(
+        mode,
+        kCGTextFill | kCGTextFillStroke | kCGTextFillClip | kCGTextFillStrokeClip
+    ) {
+        log_dbg!(
+            "CGContextSetTextDrawingMode({:?}, {}): text will not be filled",
+            context,
+            mode
+        );
+    }
+    env.objc
+        .borrow_mut::<CGContextHostObject>(context)
+        .text_drawing_mode = mode;
 }
 
 fn CGContextSetTextMatrix(
@@ -428,7 +547,235 @@ fn CGContextShowGlyphsAtPositions(
     }
 }
 
+/// Path drawing, strokes, shadows and transparency layers draw nothing yet.
+fn CGContextSetStrokeColorWithColor(
+    _env: &mut Environment,
+    context: CGContextRef,
+    color: CGColorRef,
+) {
+    let _ = color;
+    let _ = context;
+    log_once!("TODO: CGContextSetStrokeColorWithColor draws nothing");
+}
+
+fn CGContextSetStrokeColor(
+    _env: &mut Environment,
+    context: CGContextRef,
+    components: ConstPtr<CGFloat>,
+) {
+    let _ = components;
+    let _ = context;
+    log_once!("TODO: CGContextSetStrokeColor draws nothing");
+}
+
+fn CGContextSetStrokeColorSpace(
+    _env: &mut Environment,
+    context: CGContextRef,
+    space: CGColorSpaceRef,
+) {
+    let _ = space;
+    let _ = context;
+    log_once!("TODO: CGContextSetStrokeColorSpace draws nothing");
+}
+
+fn CGContextSetLineWidth(_env: &mut Environment, context: CGContextRef, width: CGFloat) {
+    let _ = width;
+    let _ = context;
+    log_once!("TODO: CGContextSetLineWidth draws nothing");
+}
+
+fn CGContextBeginPath(_env: &mut Environment, context: CGContextRef) {
+    let _ = context;
+    log_once!("TODO: CGContextBeginPath draws nothing");
+}
+
+fn CGContextClosePath(_env: &mut Environment, context: CGContextRef) {
+    let _ = context;
+    log_once!("TODO: CGContextClosePath draws nothing");
+}
+
+fn CGContextMoveToPoint(_env: &mut Environment, context: CGContextRef, x: CGFloat, y: CGFloat) {
+    let _ = x;
+    let _ = y;
+    let _ = context;
+    log_once!("TODO: CGContextMoveToPoint draws nothing");
+}
+
+fn CGContextAddLineToPoint(_env: &mut Environment, context: CGContextRef, x: CGFloat, y: CGFloat) {
+    let _ = x;
+    let _ = y;
+    let _ = context;
+    log_once!("TODO: CGContextAddLineToPoint draws nothing");
+}
+
+fn CGContextAddRect(_env: &mut Environment, context: CGContextRef, rect: CGRect) {
+    let _ = rect;
+    let _ = context;
+    log_once!("TODO: CGContextAddRect draws nothing");
+}
+
+fn CGContextAddEllipseInRect(_env: &mut Environment, context: CGContextRef, rect: CGRect) {
+    let _ = rect;
+    let _ = context;
+    log_once!("TODO: CGContextAddEllipseInRect draws nothing");
+}
+
+fn CGContextAddArc(
+    _env: &mut Environment,
+    context: CGContextRef,
+    x: CGFloat,
+    y: CGFloat,
+    radius: CGFloat,
+    start: CGFloat,
+    end: CGFloat,
+    clockwise: i32,
+) {
+    let _ = x;
+    let _ = y;
+    let _ = radius;
+    let _ = start;
+    let _ = end;
+    let _ = clockwise;
+    let _ = context;
+    log_once!("TODO: CGContextAddArc draws nothing");
+}
+
+fn CGContextAddArcToPoint(
+    _env: &mut Environment,
+    context: CGContextRef,
+    x1: CGFloat,
+    y1: CGFloat,
+    x2: CGFloat,
+    y2: CGFloat,
+    radius: CGFloat,
+) {
+    let _ = x1;
+    let _ = y1;
+    let _ = x2;
+    let _ = y2;
+    let _ = radius;
+    let _ = context;
+    log_once!("TODO: CGContextAddArcToPoint draws nothing");
+}
+
+fn CGContextAddPath(_env: &mut Environment, context: CGContextRef, path: ConstVoidPtr) {
+    let _ = path;
+    let _ = context;
+    log_once!("TODO: CGContextAddPath draws nothing");
+}
+
+fn CGContextStrokePath(_env: &mut Environment, context: CGContextRef) {
+    let _ = context;
+    log_once!("TODO: CGContextStrokePath draws nothing");
+}
+
+fn CGContextFillPath(_env: &mut Environment, context: CGContextRef) {
+    let _ = context;
+    log_once!("TODO: CGContextFillPath draws nothing");
+}
+
+fn CGContextDrawPath(_env: &mut Environment, context: CGContextRef, mode: i32) {
+    let _ = mode;
+    let _ = context;
+    log_once!("TODO: CGContextDrawPath draws nothing");
+}
+
+fn CGContextClip(_env: &mut Environment, context: CGContextRef) {
+    let _ = context;
+    log_once!("TODO: CGContextClip draws nothing");
+}
+
+fn CGContextStrokeLineSegments(
+    _env: &mut Environment,
+    context: CGContextRef,
+    points: ConstPtr<CGPoint>,
+    count: GuestUSize,
+) {
+    let _ = points;
+    let _ = count;
+    let _ = context;
+    log_once!("TODO: CGContextStrokeLineSegments draws nothing");
+}
+
+fn CGContextStrokeEllipseInRect(_env: &mut Environment, context: CGContextRef, rect: CGRect) {
+    let _ = rect;
+    let _ = context;
+    log_once!("TODO: CGContextStrokeEllipseInRect draws nothing");
+}
+
+fn CGContextFillEllipseInRect(_env: &mut Environment, context: CGContextRef, rect: CGRect) {
+    let _ = rect;
+    let _ = context;
+    log_once!("TODO: CGContextFillEllipseInRect draws nothing");
+}
+
+fn CGContextSetShadow(
+    _env: &mut Environment,
+    context: CGContextRef,
+    offset: CGSize,
+    blur: CGFloat,
+) {
+    let _ = offset;
+    let _ = blur;
+    let _ = context;
+    log_once!("TODO: CGContextSetShadow draws nothing");
+}
+
+fn CGContextBeginTransparencyLayer(
+    _env: &mut Environment,
+    context: CGContextRef,
+    auxiliary_info: ConstVoidPtr,
+) {
+    let _ = auxiliary_info;
+    let _ = context;
+    log_once!("TODO: CGContextBeginTransparencyLayer draws nothing");
+}
+
+fn CGContextEndTransparencyLayer(_env: &mut Environment, context: CGContextRef) {
+    let _ = context;
+    log_once!("TODO: CGContextEndTransparencyLayer draws nothing");
+}
+
+fn CGContextFlush(_env: &mut Environment, context: CGContextRef) {
+    let _ = context;
+    log_once!("TODO: CGContextFlush draws nothing");
+}
+
+fn CGContextSetFillColor(
+    env: &mut Environment,
+    context: CGContextRef,
+    components: ConstPtr<CGFloat>,
+) {
+    let [r, g, b, a] = [0, 1, 2, 3].map(|i| env.mem.read(components + i));
+    CGContextSetRGBFillColor(env, context, r, g, b, a)
+}
+
 pub const FUNCTIONS: FunctionExports = &[
+    export_c_func!(CGContextSetStrokeColorWithColor(_, _)),
+    export_c_func!(CGContextSetStrokeColor(_, _)),
+    export_c_func!(CGContextSetStrokeColorSpace(_, _)),
+    export_c_func!(CGContextSetLineWidth(_, _)),
+    export_c_func!(CGContextBeginPath(_)),
+    export_c_func!(CGContextClosePath(_)),
+    export_c_func!(CGContextMoveToPoint(_, _, _)),
+    export_c_func!(CGContextAddLineToPoint(_, _, _)),
+    export_c_func!(CGContextAddRect(_, _)),
+    export_c_func!(CGContextAddEllipseInRect(_, _)),
+    export_c_func!(CGContextAddArc(_, _, _, _, _, _, _)),
+    export_c_func!(CGContextAddArcToPoint(_, _, _, _, _, _)),
+    export_c_func!(CGContextAddPath(_, _)),
+    export_c_func!(CGContextStrokePath(_)),
+    export_c_func!(CGContextFillPath(_)),
+    export_c_func!(CGContextDrawPath(_, _)),
+    export_c_func!(CGContextClip(_)),
+    export_c_func!(CGContextStrokeLineSegments(_, _, _)),
+    export_c_func!(CGContextStrokeEllipseInRect(_, _)),
+    export_c_func!(CGContextFillEllipseInRect(_, _)),
+    export_c_func!(CGContextSetShadow(_, _, _)),
+    export_c_func!(CGContextBeginTransparencyLayer(_, _)),
+    export_c_func!(CGContextEndTransparencyLayer(_)),
+    export_c_func!(CGContextFlush(_)),
+    export_c_func!(CGContextSetFillColor(_, _)),
     export_c_func!(CGContextRetain(_)),
     export_c_func!(CGContextRelease(_)),
     export_c_func!(CGContextSetBlendMode(_, _)),
@@ -442,6 +789,7 @@ pub const FUNCTIONS: FunctionExports = &[
     export_c_func!(CGContextFillRect(_, _)),
     export_c_func!(CGContextClearRect(_, _)),
     export_c_func!(CGContextClipToRect(_, _)),
+    export_c_func!(CGContextClipToMask(_, _, _)),
     export_c_func!(CGContextConcatCTM(_, _)),
     export_c_func!(CGContextGetCTM(_)),
     export_c_func!(CGContextRotateCTM(_, _)),
@@ -452,6 +800,12 @@ pub const FUNCTIONS: FunctionExports = &[
     export_c_func!(CGContextRestoreGState(_)),
     export_c_func!(CGContextSetInterpolationQuality(_, _)),
     export_c_func!(CGContextSetAllowsAntialiasing(_, _)),
+    export_c_func!(CGContextSetShouldAntialias(_, _)),
+    export_c_func!(CGContextSetAllowsFontSmoothing(_, _)),
+    export_c_func!(CGContextSetAllowsFontSubpixelPositioning(_, _)),
+    export_c_func!(CGContextSetShouldSubpixelPositionFonts(_, _)),
+    export_c_func!(CGContextSetAllowsFontSubpixelQuantization(_, _)),
+    export_c_func!(CGContextSetShouldSubpixelQuantizeFonts(_, _)),
     export_c_func!(CGContextSetShouldSmoothFonts(_, _)),
     export_c_func!(CGContextSetFont(_, _)),
     export_c_func!(CGContextSetFontSize(_, _)),
