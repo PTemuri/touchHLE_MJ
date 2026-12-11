@@ -7,11 +7,14 @@ package org.touchhle.android
 
 import android.app.Activity
 import android.app.AlertDialog
+import android.content.ClipData
+import android.content.ComponentName
 import android.content.Intent
 import android.graphics.Outline
 import android.graphics.Typeface
 import android.net.Uri
 import android.os.Bundle
+import android.provider.DocumentsContract
 import android.text.InputType
 import android.text.format.DateUtils
 import android.util.TypedValue
@@ -229,14 +232,16 @@ class LibraryActivity : Activity() {
         menu.menu.add(0, MENU_PLAY, 0, "Play")
         menu.menu.add(0, MENU_OPTIONS, 1, "Options…")
         menu.menu.add(0, MENU_SHORTCUT, 2, "Add to home screen")
-        menu.menu.add(0, MENU_RENAME, 3, "Rename…")
-        menu.menu.add(0, MENU_RESET, 4, "Delete save data…").isEnabled = library.hasSaveData(game)
-        menu.menu.add(0, MENU_REMOVE, 5, "Remove…")
+        menu.menu.add(0, MENU_SHARE, 3, "Share…")
+        menu.menu.add(0, MENU_RENAME, 4, "Rename…")
+        menu.menu.add(0, MENU_RESET, 5, "Delete save data…").isEnabled = library.hasSaveData(game)
+        menu.menu.add(0, MENU_REMOVE, 6, "Remove…")
         menu.setOnMenuItemClickListener { item ->
             when (item.itemId) {
                 MENU_PLAY -> play(game)
                 MENU_OPTIONS -> showOptions(game)
                 MENU_SHORTCUT -> addShortcut(game)
+                MENU_SHARE -> share(game)
                 MENU_RENAME -> showRename(game)
                 MENU_RESET -> confirmReset(game)
                 MENU_REMOVE -> confirmRemove(game)
@@ -244,6 +249,23 @@ class LibraryActivity : Activity() {
             true
         }
         menu.show()
+    }
+
+    private fun share(game: Game) {
+        val uri = DocumentsContract.buildDocumentUri(
+            "$packageName.provider", "${DocumentsProvider.ROOT_ID}/touchHLE_apps/${game.file.name}"
+        )
+        val send = Intent(Intent.ACTION_SEND)
+            .setType("application/octet-stream")
+            .putExtra(Intent.EXTRA_STREAM, uri)
+            .addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
+        send.clipData = ClipData.newRawUri(game.file.name, uri)
+        startActivity(
+            Intent.createChooser(send, "Share ${label(game)}").putExtra(
+                Intent.EXTRA_EXCLUDE_COMPONENTS,
+                arrayOf(ComponentName(this, LibraryActivity::class.java))
+            )
+        )
     }
 
     private fun addShortcut(game: Game) {
@@ -521,5 +543,6 @@ class LibraryActivity : Activity() {
         const val MENU_RENAME = 4
         const val MENU_RESET = 5
         const val MENU_REMOVE = 6
+        const val MENU_SHARE = 7
     }
 }
