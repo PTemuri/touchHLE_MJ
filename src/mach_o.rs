@@ -240,6 +240,145 @@ fn cpu_subtype_to_str(ty: cpu_subtype_t) -> &'static str {
     }
 }
 
+#[derive(Copy, Clone)]
+enum OpcodeKind {
+    Rebase,
+    Bind,
+}
+
+/// How many pointers a block of rebase or bind opcodes asks to rewrite, or
+/// `None` if it cannot be read. `mach_object` expands repeated opcodes into a
+/// list before returning any of them, so an absurd repeat count has to be
+/// caught before it gets there.
+fn pointer_count(opcodes: &[u8], kind: OpcodeKind) -> Option<u64> {
+    let mut bytes = opcodes.iter().copied();
+    fn leb128(bytes: &mut impl Iterator<Item = u8>) -> Option<u64> {
+        let mut value: u64 = 0;
+        for shift in (0..64).step_by(7) {
+            let byte = bytes.next()?;
+            value |= u64::from(byte & 0x7f) << shift;
+            if byte & 0x80 == 0 {
+                return Some(value);
+            }
+        }
+        None
+    }
+    let mut count: u64 = 0;
+    while let Some(byte) = bytes.next() {
+        let immediate = u64::from(byte & 0x0f);
+        let added = match (kind, byte & 0xf0) {
+            (_, 0x00) => break,
+            (OpcodeKind::Rebase, 0x10 | 0x40) => 0,
+            (OpcodeKind::Rebase, 0x20 | 0x30) => leb128(&mut bytes).map(|_| 0)?,
+            (OpcodeKind::Rebase, 0x50) => immediate,
+            (OpcodeKind::Rebase, 0x60) => leb128(&mut bytes)?,
+            (OpcodeKind::Rebase, 0x70) => leb128(&mut bytes).map(|_| 1)?,
+            (OpcodeKind::Rebase, 0x80) => {
+                let times = leb128(&mut bytes)?;
+                leb128(&mut bytes)?;
+                times
+            }
+            (OpcodeKind::Bind, 0x10 | 0x30 | 0x50) => 0,
+            (OpcodeKind::Bind, 0x20 | 0x60 | 0x70 | 0x80) => leb128(&mut bytes).map(|_| 0)?,
+            (OpcodeKind::Bind, 0x40) => {
+                bytes.by_ref().find(|&byte| byte == 0)?;
+                0
+            }
+            (OpcodeKind::Bind, 0x90 | 0xb0) => 1,
+            (OpcodeKind::Bind, 0xa0) => leb128(&mut bytes).map(|_| 1)?,
+            (OpcodeKind::Bind, 0xc0) => {
+                let times = leb128(&mut bytes)?;
+                leb128(&mut bytes)?;
+                times
+            }
+            _ => return None,
+        };
+        count = count.saturating_add(added);
+    }
+    Some(count)
+}
+
+fn is_fat(bytes: &[u8]) -> bool {
+    bytes.starts_with(&[0xca, 0xfe, 0xba, 0xbe])
+}
+
+/// Whether each load command in a Mach-O file, or in each slice of a fat
+/// file, is large enough for the number of entries it says it has.
+/// `mach_object` allocates for that number before reading them.
+fn load_commands_fit(bytes: &[u8]) -> bool {
+    let read = |offset: usize, big_endian: bool| -> Option<u32> {
+        let word: [u8; 4] = bytes.get(offset..offset.checked_add(4)?)?.try_into().ok()?;
+        Some(if big_endian {
+            u32::from_be_bytes(word)
+        } else {
+            u32::from_le_bytes(word)
+        })
+    };
+    let Some(magic) = read(0, true) else {
+        return true;
+    };
+    if is_fat(bytes) {
+        let count = read(4, true).unwrap_or(0) as usize;
+        return (0..count.min(64)).all(|index| {
+            let entry = 8 + index * 20;
+            let (Some(offset), Some(size)) = (read(entry + 8, true), read(entry + 12, true)) else {
+                return true;
+            };
+            let end = offset as usize + size as usize;
+            bytes
+                .get(offset as usize..end)
+                .is_none_or(|slice| !is_fat(slice) && load_commands_fit(slice))
+        });
+    }
+    let (big_endian, is_64_bit) = match magic {
+        0xfeedface => (true, false),
+        0xcefaedfe => (false, false),
+        0xfeedfacf => (true, true),
+        0xcffaedfe => (false, true),
+        _ => return true,
+    };
+    let (segment_command, nsects_offset, sections_offset, section_size): (u32, usize, u64, u64) =
+        if is_64_bit {
+            (0x19, 64, 72, 80)
+        } else {
+            (0x1, 48, 56, 68)
+        };
+    let Some(command_count) = read(16, big_endian) else {
+        return true;
+    };
+    let mut offset = if is_64_bit { 32 } else { 28 };
+    for _ in 0..command_count {
+        let (Some(command), Some(size)) = (read(offset, big_endian), read(offset + 4, big_endian))
+        else {
+            return true;
+        };
+        // The place of the number of entries, where the entries start, and
+        // the smallest size of an entry.
+        let entries = match command {
+            _ if command == segment_command => Some((nsects_offset, sections_offset, section_size)),
+            0x2d => Some((8, 12, 1)),  // LC_LINKER_OPTION
+            0x32 => Some((20, 24, 8)), // LC_BUILD_VERSION
+            _ => None,
+        };
+        if let Some((count_offset, start, entry_size)) = entries {
+            let Some(count) = read(offset + count_offset, big_endian) else {
+                return true;
+            };
+            if start + u64::from(count) * entry_size > u64::from(size) {
+                return false;
+            }
+        }
+        if size < 8 {
+            return true;
+        }
+        if offset + size as usize > bytes.len() {
+            return false;
+        }
+        offset += size as usize;
+    }
+    true
+}
+
 impl MachO {
     /// Load the all the sections from a Mach-O binary (provided as `bytes`)
     /// into the guest memory (`into_mem`), and return a struct containing
@@ -251,6 +390,10 @@ impl MachO {
         slide_to_address: u32,
     ) -> Result<MachO, &'static str> {
         log_dbg!("Reading {:?}", name);
+
+        if !load_commands_fit(bytes) {
+            return Err("A load command is too small for its entries");
+        }
 
         let mut cursor = Cursor::new(bytes);
 
@@ -277,6 +420,9 @@ impl MachO {
                     }
                 }
                 return if let Some(subslice) = best_subslice {
+                    if is_fat(subslice) {
+                        return Err("A fat binary contains another fat binary");
+                    }
                     MachO::load_from_bytes(subslice, into_mem, name, slide_to_address)
                 } else {
                     Err("No supported architecture in the fat binary")
@@ -315,6 +461,7 @@ impl MachO {
         let mut all_sections = Vec::new();
         let mut sym_tab_info: Option<(u32, u32, u32, u32)> = None;
         let mut segment_offsets = Vec::new();
+        let mut total_vmsize: u64 = 0;
         let mut last_segment_end: u32 = 0;
 
         // Info used for the result
@@ -382,6 +529,7 @@ impl MachO {
                             vmsize
                         );
                         into_mem.reserve(vmaddr + slide, vmsize);
+                        total_vmsize += u64::from(vmsize);
 
                         // If filesize is less than vmsize, the rest of the
                         // segment should be filled with zeroes. We are assuming
@@ -577,6 +725,17 @@ impl MachO {
                     bind_size,
                     ..
                 } => {
+                    let max_pointers = total_vmsize / size_of::<GuestUSize>() as u64;
+                    let fits = |opcodes: &[u8], kind| {
+                        pointer_count(opcodes, kind).is_some_and(|count| count <= max_pointers)
+                    };
+                    let rebase_bytes = &bytes[rebase_off as usize..][..rebase_size as usize];
+                    let bind_bytes = &bytes[bind_off as usize..][..bind_size as usize];
+                    if !fits(rebase_bytes, OpcodeKind::Rebase)
+                        || !fits(bind_bytes, OpcodeKind::Bind)
+                    {
+                        return Err("Rebase or bind information does not fit the segments");
+                    }
                     let rebase_opcodes = Rebase::parse(
                         &bytes[rebase_off as usize..][..rebase_size as usize],
                         size_of::<GuestUSize>(),
@@ -713,5 +872,45 @@ impl MachO {
     /// Get a section by its name (`&str`) or type ([SectionType]).
     pub fn get_section<P: SectionPredicate>(&self, by: P) -> Option<&Section> {
         self.sections.iter().find(|section| by.test(section))
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn test_pointer_count() {
+        let rebase = [
+            0x11, 0x20, 0x00, 0x53, 0x60, 0x05, 0x70, 0x04, 0x80, 0x02, 0x04, 0x00,
+        ];
+        assert_eq!(pointer_count(&rebase, OpcodeKind::Rebase), Some(11));
+        let huge = [0x60, 0xff, 0xff, 0xff, 0xff, 0x0f];
+        assert_eq!(pointer_count(&huge, OpcodeKind::Rebase), Some(0xffff_ffff));
+        let bind = [
+            0x11, 0x40, b'_', b'f', 0, 0x51, 0x70, 0x00, 0x90, 0xb1, 0xa0, 0x08, 0xc0, 0x03, 0x04,
+            0x00,
+        ];
+        assert_eq!(pointer_count(&bind, OpcodeKind::Bind), Some(6));
+        assert_eq!(pointer_count(&[0x60, 0x80], OpcodeKind::Rebase), None);
+        assert_eq!(pointer_count(&[0xe0], OpcodeKind::Bind), None);
+    }
+
+    #[test]
+    fn test_load_commands_fit() {
+        let file = |nsects: u32, cmdsize: u32| {
+            let mut bytes = Vec::new();
+            // Header (magic, CPU type and subtype, file type, number and size
+            // of load commands, flags), then one LC_SEGMENT.
+            for word in [0xfeedface, 12, 6, 2, 1, cmdsize, 0, 1, cmdsize] {
+                bytes.extend_from_slice(&u32::to_le_bytes(word));
+            }
+            bytes.resize(28 + 48, 0);
+            bytes.extend_from_slice(&nsects.to_le_bytes());
+            bytes.resize(28 + cmdsize as usize, 0);
+            bytes
+        };
+        assert!(load_commands_fit(&file(2, 56 + 2 * 68)));
+        assert!(!load_commands_fit(&file(1_000_000, 56 + 2 * 68)));
     }
 }
