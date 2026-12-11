@@ -372,6 +372,13 @@ Type mismatch when sending message {} to {:?}!
                 if class_name == "OpenFeint" && selector_name == OPENFEINT_INITIALIZATION_SELECTOR {
                     initialize_openfeint_add_ons(env);
                 }
+                if class_name == "TapjoyConnect" && selector_name.starts_with("showOffers") {
+                    crate::frameworks::uikit::ui_view::ui_alert_view::show_host_alert(
+                        env,
+                        "Offers",
+                        "The offers came from Tapjoy, whose service has closed, so there are none to show.",
+                    );
+                }
                 crate::frameworks::game_kit::openfeint::class_method(
                     env,
                     &class_name,

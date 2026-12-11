@@ -46,6 +46,10 @@ fn stack_argument(env: &mut Environment, index: u32) -> id {
 /// Handle a class method of a faked OpenFeint class. Returns what the
 /// method returns, which is zero for everything not handled.
 pub fn class_method(env: &mut Environment, class: &str, selector: &str) -> u32 {
+    if class == "OpenFeint" && selector.starts_with("launchDashboard") {
+        launch_dashboard(env, selector);
+        return 0;
+    }
     if super::client(env).is_none() {
         return 0;
     }
@@ -55,10 +59,6 @@ pub fn class_method(env: &mut Environment, class: &str, selector: &str) -> u32 {
             game_center_category(env, leaderboard_id).to_bits()
         }
         ("OpenFeint", "isLoggedIntoGameCenter") => super::is_authenticated(env) as u32,
-        ("OpenFeint", selector) if selector.starts_with("launchDashboard") => {
-            show_dashboard(env);
-            0
-        }
         (HIGH_SCORE_SERVICE, selector) if selector.starts_with("setHighScore:") => {
             set_high_score(env, selector);
             0
@@ -164,8 +164,32 @@ fn set_high_score(env: &mut Environment, selector: &str) {
     );
 }
 
-/// `+[OpenFeint launchDashboard]` and its variants: show the leaderboard
-/// screen over the app, with the delegate told as OpenFeint tells it.
+/// The dashboard pages that show leaderboards.
+const LEADERBOARD_PAGES: &[&str] = &[
+    "launchDashboard",
+    "launchDashboardWithDelegate:",
+    "launchDashboardWithListLeaderboardsPage",
+    "launchDashboardWithHighscorePage:",
+];
+
+/// `+[OpenFeint launchDashboard]` and its variants: show the leaderboards if
+/// there is a score server, or else say why nothing else can be shown.
+fn launch_dashboard(env: &mut Environment, selector: &str) {
+    let leaderboards = LEADERBOARD_PAGES.contains(&selector);
+    if leaderboards && super::client(env).is_some() {
+        show_dashboard(env);
+        return;
+    }
+    let message = if leaderboards {
+        "OpenFeint's service has closed. Leaderboards are shown here when a score server is set in touchHLE."
+    } else {
+        "OpenFeint's service has closed, so this page is not available."
+    };
+    crate::frameworks::uikit::ui_view::ui_alert_view::show_host_alert(env, "OpenFeint", message);
+}
+
+/// Show the leaderboard screen over the app, with the delegate told as
+/// OpenFeint tells it.
 fn show_dashboard(env: &mut Environment) {
     if gk_view_controllers::is_showing_over_window(env) {
         return;
