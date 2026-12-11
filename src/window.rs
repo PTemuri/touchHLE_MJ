@@ -799,8 +799,7 @@ impl Window {
                     self.high_priority_event = Some(Event::AppWillResignActive);
                     // For some reason, if we don't pause event polling, we will
                     // never finish handling the event.
-                    // TODO: Add a mechanism for re-enabling polling, if at some
-                    // point we support returning touchHLE to the foreground.
+                    // [Window::wait_for_foreground] enables it again.
                     self.enable_event_polling = false;
                     continue;
                 }
@@ -951,6 +950,23 @@ impl Window {
 
     /// Pop an event from the queue (in FIFO order, except for high priority
     /// events). `objc_messages_sent` is reported when a replay ends.
+    /// Block while touchHLE is in the background. Returns `true` once it is
+    /// back in the foreground, or `false` if it is to quit instead.
+    pub fn wait_for_foreground(&mut self) -> bool {
+        use sdl2::event::Event as E;
+        loop {
+            match self.event_pump.wait_event() {
+                E::AppDidEnterForeground { .. } => {
+                    log!("Received app-did-enter-foreground event.");
+                    self.enable_event_polling = true;
+                    return true;
+                }
+                E::Quit { .. } | E::AppTerminating { .. } => return false,
+                _ => (),
+            }
+        }
+    }
+
     pub fn pop_event(&mut self, objc_messages_sent: u64) -> Option<Event> {
         let stamp = self.next_input_stamp();
         let replayer = self.input_replayer.get_mut();

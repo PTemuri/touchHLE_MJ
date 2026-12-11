@@ -69,6 +69,22 @@ impl State {
 #[derive(Default)]
 pub struct LazyALContext(Option<OpenALContext>);
 
+/// Stop or restart the sound of Audio Toolbox, as while the app is in the
+/// background.
+pub fn set_paused(env: &mut crate::Environment, paused: bool) {
+    let Some(context) = &env.framework_state.audio_toolbox.al_context.0 else {
+        return;
+    };
+    let device = context.GetContextsDevice();
+    unsafe {
+        if paused {
+            crate::audio::openal::alcDevicePauseSOFT(device)
+        } else {
+            crate::audio::openal::alcDeviceResumeSOFT(device)
+        }
+    }
+}
+
 impl LazyALContext {
     pub fn make_al_context_current<'s, 'manager: 's>(
         &'s mut self,

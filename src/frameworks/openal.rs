@@ -115,6 +115,20 @@ macro_rules! try_get_context {
 
 // === alc.h ===
 
+/// Stop or restart the sound of every device the app opened, as while the app
+/// is in the background.
+pub fn set_paused(env: &mut Environment, paused: bool) {
+    for &device in State::get(env).devices.values() {
+        unsafe {
+            if paused {
+                crate::audio::openal::alcDevicePauseSOFT(device)
+            } else {
+                crate::audio::openal::alcDeviceResumeSOFT(device)
+            }
+        }
+    }
+}
+
 fn alcOpenDevice(env: &mut Environment, devicename: ConstPtr<u8>) -> MutPtr<GuestALCdevice> {
     if !devicename.is_null() {
         // If device name name is not null, we check if it's the one which was

@@ -34,7 +34,16 @@ pub const CLASSES: ClassExports = objc_classes! {
     } else {
         Cow::default()
     };
-    log!("TODO: [(UIWebView*) {:?} loadRequest:{:?} ({})]", this, request, url_string);
+    // Web pages cannot be shown here. One the player asked for opens in the
+    // device's browser instead, and the app waits behind it.
+    if url_string.starts_with("http://") || url_string.starts_with("https://") {
+        match crate::window::open_url(env, &url_string) {
+            Ok(()) => echo!("Web view page {:?} opened in the browser.", url_string),
+            Err(e) => echo!("Could not open web view page {:?} ({}).", url_string, e),
+        }
+    } else {
+        log!("TODO: [(UIWebView*) {:?} loadRequest:{:?} ({})]", this, request, url_string);
+    }
 }
 - (())loadHTMLString:(id)string // NSString*
              baseURL:(id)base_url { // NSURL*

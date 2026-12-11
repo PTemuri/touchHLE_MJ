@@ -207,18 +207,18 @@ pub const CLASSES: ClassExports = objc_classes! {
 - (bool)openURL:(id)url { // NSURL
     let ns_string = msg![env; url absoluteString];
     let url_string = ns_string::to_rust_string(env, ns_string);
-    if let Err(e) = crate::window::open_url(env, &url_string) {
-        echo!("App opened URL {:?} unsuccessfully ({}), exiting.", url_string, e);
-    } else {
-        echo!("App opened URL {:?}, exiting.", url_string);
+    // The app keeps running behind the browser and is suspended while
+    // touchHLE is in the background, as on iOS 4.
+    match crate::window::open_url(env, &url_string) {
+        Ok(()) => {
+            echo!("App opened URL {:?}.", url_string);
+            true
+        }
+        Err(e) => {
+            echo!("App could not open URL {:?} ({}).", url_string, e);
+            false
+        }
     }
-
-    // iPhone OS doesn't really do multitasking, so the app expects to close
-    // when a URL is opened, e.g. Super Monkey Ball keeps opening the URL every
-    // frame! Super Monkey Ball also doesn't check whether opening failed, so
-    // it's probably best to always exit.
-    exit(env);
-    true
 }
 
 // TODO: ignore touches
@@ -482,6 +482,59 @@ pub(super) fn UIApplicationMain(
     // panic.
     let run_loop: id = msg_class![env; NSRunLoop mainRunLoop];
     let _: () = msg![env; run_loop run];
+}
+
+/// Send a life-cycle message to the app delegate if it implements it, then
+/// post the matching notification.
+fn announce(env: &mut Environment, selector: &str, notification: &'static str) {
+    let ui_application: id = msg_class![env; UIApplication sharedApplication];
+    let pool: id = msg_class![env; NSAutoreleasePool new];
+    let delegate: id = msg![env; ui_application delegate];
+    if env
+        .objc
+        .object_has_method_named(&env.mem, delegate, selector)
+    {
+        let sel = env.objc.lookup_selector(selector).unwrap();
+        () = msg_send(env, (delegate, sel, ui_application));
+    }
+    let center: id = msg_class![env; NSNotificationCenter defaultCenter];
+    let name = get_static_str(env, notification);
+    () = msg![env; center postNotificationName:name object:ui_application userInfo:nil];
+    let _: () = msg![env; pool drain];
+}
+
+/// Suspend the app while touchHLE is in the background, with its sound
+/// paused, and resume it when touchHLE comes back. The app is told of it as
+/// of an interruption such as a phone call. The iOS 4 background messages
+/// are not sent: with them, Mega Jump 12.0.0 started its animation a second
+/// time on leaving the web page that had sent touchHLE away, and stopped.
+pub(super) fn suspend_until_foreground(env: &mut Environment) {
+    if !env.is_app_picker {
+        let user_defaults: id = msg_class![env; NSUserDefaults standardUserDefaults];
+        let _: bool = msg![env; user_defaults synchronize];
+    }
+    announce(
+        env,
+        "applicationWillResignActive:",
+        UIApplicationWillResignActiveNotification,
+    );
+    crate::frameworks::openal::set_paused(env, true);
+    crate::frameworks::audio_toolbox::set_paused(env, true);
+
+    // Android's lifecycle calls on resume must not run on a guest thread's
+    // stack.
+    if !env.on_parent_stack_in_coroutine(|window, _| window.wait_for_foreground()) {
+        exit(env);
+    }
+
+    log!("touchHLE is back in the foreground: resuming the app.");
+    crate::frameworks::openal::set_paused(env, false);
+    crate::frameworks::audio_toolbox::set_paused(env, false);
+    announce(
+        env,
+        "applicationDidBecomeActive:",
+        UIApplicationDidBecomeActiveNotification,
+    );
 }
 
 /// Tell the app it's about to quit and then exit.
