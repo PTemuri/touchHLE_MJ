@@ -525,6 +525,8 @@ fn substitute_classes(
         || name == "Crashlytics"
         || name.starts_with("FB") // Facebook
         || name.starts_with("Flurry")
+        || name.starts_with("GSGFacebook") // Get Set Games' Facebook wrappers
+        || name.starts_with("GSGFB")
         || name.starts_with("Mobclix")
         || name.starts_with("OpenFeint")
         || name.starts_with("PH")

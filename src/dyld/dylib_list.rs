@@ -33,6 +33,8 @@ pub const DYLIB_LIST: &[&super::HostDylib] = &[
     &frameworks::openal::DYLIB,
     &frameworks::opengles::DYLIB,
     &frameworks::security::DYLIB,
+    &frameworks::social::SOCIAL_DYLIB,
+    &frameworks::social::TWITTER_DYLIB,
     &frameworks::store_kit::DYLIB,
     &frameworks::system_configuration::DYLIB,
     &frameworks::uikit::DYLIB,

@@ -29,7 +29,6 @@ const kCMTimeFlags_PositiveInfinity: u32 = 1 << 2;
 pub const DYLIB: HostDylib = HostDylib {
     path: "/System/Library/Frameworks/Accounts.framework/Accounts",
     aliases: &[
-        "/System/Library/Frameworks/Social.framework/Social",
         "/System/Library/Frameworks/AddressBook.framework/AddressBook",
         "/System/Library/Frameworks/CoreText.framework/CoreText",
         "/System/Library/Frameworks/CoreMedia.framework/CoreMedia",
@@ -62,18 +61,6 @@ const CONSTANTS: ConstantExports = &[
         HostConstant::NSString("friends"),
     ),
     ("_ACFacebookAudienceOnlyMe", HostConstant::NSString("me")),
-    (
-        "_SLServiceTypeFacebook",
-        HostConstant::NSString("com.apple.social.facebook"),
-    ),
-    (
-        "_SLServiceTypeTwitter",
-        HostConstant::NSString("com.apple.social.twitter"),
-    ),
-    (
-        "_SLServiceTypeSinaWeibo",
-        HostConstant::NSString("com.apple.social.sinaweibo"),
-    ),
     ("_kCTFontAttributeName", HostConstant::NSString("NSFont")),
     (
         "_kCTForegroundColorAttributeName",

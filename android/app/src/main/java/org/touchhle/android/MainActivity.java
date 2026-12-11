@@ -25,6 +25,19 @@ public class MainActivity extends SDLActivity {
     /** touchHLE options for this run, separated by spaces. */
     public static final String EXTRA_OPTIONS = "options";
 
+    /** Called by touchHLE when the app shares text: opens the share sheet. */
+    public void shareText(final String subject, final String text) {
+        runOnUiThread(() -> {
+            Intent send = new Intent(Intent.ACTION_SEND);
+            send.setType("text/plain");
+            send.putExtra(Intent.EXTRA_TEXT, text);
+            if (!subject.isEmpty()) {
+                send.putExtra(Intent.EXTRA_SUBJECT, subject);
+            }
+            startActivity(Intent.createChooser(send, null));
+        });
+    }
+
     @Override
     protected String[] getLibraries() {
         return new String[]{

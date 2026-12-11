@@ -16,12 +16,14 @@ use crate::frameworks::uikit::ui_application::{
     UIInterfaceOrientation, UIInterfaceOrientationPortrait,
 };
 use crate::frameworks::uikit::ui_view::set_view_controller;
+use crate::mem::MutVoidPtr;
 use crate::objc::{
     id, msg, msg_class, nil, objc_classes, release, retain, todo_objc_setter, Class, ClassExports,
     HostObject, NSZonePtr,
 };
 use crate::Environment;
 
+pub mod ui_activity_view_controller;
 pub mod ui_navigation_controller;
 
 #[derive(Default)]
@@ -235,6 +237,26 @@ pub const CLASSES: ClassExports = objc_classes! {
     () = msg![env; controller viewWillAppear:animated];
     () = msg![env; container addSubview:view];
     () = msg![env; controller viewDidAppear:animated];
+}
+- (())presentViewController:(id)controller // UIViewController*
+                   animated:(bool)animated
+                 completion:(MutVoidPtr)completion {
+    () = msg![env; this presentModalViewController:controller animated:animated];
+    if !completion.is_null() {
+        crate::libc::blocks::invoke_block(env, completion);
+    }
+}
+- (())dismissViewControllerAnimated:(bool)animated completion:(MutVoidPtr)completion {
+    () = msg![env; this dismissModalViewControllerAnimated:animated];
+    if !completion.is_null() {
+        crate::libc::blocks::invoke_block(env, completion);
+    }
+}
+- (id)presentedViewController {
+    env.objc.borrow::<UIViewControllerHostObject>(this).modal_view_controller
+}
+- (id)presentingViewController {
+    env.objc.borrow::<UIViewControllerHostObject>(this).parent_view_controller
 }
 - (id)modalViewController {
     env.objc.borrow::<UIViewControllerHostObject>(this).modal_view_controller
