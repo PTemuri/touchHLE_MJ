@@ -6,8 +6,9 @@
     android:id="@+id/card"
     android:layout_width="match_parent"
     android:layout_height="match_parent"
+    android:background="@drawable/widget_card"
     android:orientation="vertical"
-    android:padding="6dp">
+    android:padding="8dp">
 
     <TextView
         android:id="@+id/card_title"

@@ -17,9 +17,9 @@ import android.widget.RemoteViewsService
 import java.text.NumberFormat
 
 /**
- * A home screen widget with high scores, one leaderboard at a time. The arrows
- * step through the leaderboards: launchers keep sideways swipes for turning
- * home screen pages, so a widget cannot have them.
+ * A home screen widget with high scores, one leaderboard at a time, as a stack
+ * of cards. Swiping up or down brings the next card: launchers keep sideways
+ * swipes for turning home screen pages, but let a stack have vertical ones.
  */
 class ScoresWidget : AppWidgetProvider() {
     override fun onUpdate(context: Context, manager: AppWidgetManager, ids: IntArray) {
@@ -34,41 +34,13 @@ class ScoresWidget : AppWidgetProvider() {
         }
     }
 
-    override fun onReceive(context: Context, intent: Intent) {
-        val id = intent.getIntExtra(AppWidgetManager.EXTRA_APPWIDGET_ID, AppWidgetManager.INVALID_APPWIDGET_ID)
-        when (intent.action) {
-            ACTION_PREVIOUS, ACTION_NEXT -> {
-                val count = ScoresWidgetSettings.count(context, id)
-                if (count == 0) {
-                    return
-                }
-                val step = if (intent.action == ACTION_NEXT) 1 else count - 1
-                val shown = (ScoresWidgetSettings.shown(context, id) + step) % count
-                ScoresWidgetSettings.show(context, id, shown)
-                val views = RemoteViews(context.packageName, R.layout.widget_scores)
-                views.setDisplayedChild(R.id.flipper, shown)
-                AppWidgetManager.getInstance(context).partiallyUpdateAppWidget(id, views)
-            }
-            else -> super.onReceive(context, intent)
-        }
-    }
-
     companion object {
-        private const val ACTION_PREVIOUS = "org.touchhle.android.action.SCORES_PREVIOUS"
-        private const val ACTION_NEXT = "org.touchhle.android.action.SCORES_NEXT"
-
-        private fun flags(): Int = PendingIntent.FLAG_UPDATE_CURRENT or
-            (if (android.os.Build.VERSION.SDK_INT >= 23) PendingIntent.FLAG_IMMUTABLE else 0)
-
-        private fun step(context: Context, id: Int, action: String): PendingIntent =
-            PendingIntent.getBroadcast(
-                context,
-                id * 2 + if (action == ACTION_NEXT) 1 else 0,
-                Intent(context, ScoresWidget::class.java)
-                    .setAction(action)
-                    .putExtra(AppWidgetManager.EXTRA_APPWIDGET_ID, id),
-                flags(),
-            )
+        private fun flags(mutable: Boolean = false): Int = PendingIntent.FLAG_UPDATE_CURRENT or
+            when {
+                mutable && android.os.Build.VERSION.SDK_INT >= 31 -> PendingIntent.FLAG_MUTABLE
+                !mutable && android.os.Build.VERSION.SDK_INT >= 23 -> PendingIntent.FLAG_IMMUTABLE
+                else -> 0
+            }
 
         fun update(context: Context, manager: AppWidgetManager, id: Int) {
             val views = RemoteViews(context.packageName, R.layout.widget_scores)
@@ -76,20 +48,19 @@ class ScoresWidget : AppWidgetProvider() {
                 .putExtra(AppWidgetManager.EXTRA_APPWIDGET_ID, id)
             service.data = Uri.parse(service.toUri(Intent.URI_INTENT_SCHEME))
             @Suppress("DEPRECATION")
-            views.setRemoteAdapter(R.id.flipper, service)
-            views.setEmptyView(R.id.flipper, R.id.empty)
+            views.setRemoteAdapter(R.id.stack, service)
+            views.setEmptyView(R.id.stack, R.id.empty)
             if (Library(context).scoreServer.isEmpty()) {
                 views.setTextViewText(R.id.empty, "Set a score server in Online in touchHLE_MJ to see high scores here.")
             }
-            views.setOnClickPendingIntent(R.id.previous, step(context, id, ACTION_PREVIOUS))
-            views.setOnClickPendingIntent(R.id.next, step(context, id, ACTION_NEXT))
-            views.setOnClickPendingIntent(
-                R.id.title,
-                PendingIntent.getActivity(context, id, Intent(context, ScoresActivity::class.java), flags()),
+            val scores = Intent(context, ScoresActivity::class.java)
+            views.setOnClickPendingIntent(R.id.title, PendingIntent.getActivity(context, id, scores, flags()))
+            views.setPendingIntentTemplate(
+                R.id.stack,
+                PendingIntent.getActivity(context, id, scores, flags(mutable = true)),
             )
-            views.setDisplayedChild(R.id.flipper, ScoresWidgetSettings.shown(context, id))
             manager.updateAppWidget(id, views)
-            manager.notifyAppWidgetViewDataChanged(id, R.id.flipper)
+            manager.notifyAppWidgetViewDataChanged(id, R.id.stack)
         }
 
         /** Reload every widget's scores, for example after the settings changed. */
@@ -115,25 +86,7 @@ object ScoresWidgetSettings {
     }
 
     fun forget(context: Context, id: Int) {
-        preferences(context).edit().remove("apps:$id").remove("count:$id").remove("shown:$id").apply()
-    }
-
-    /** How many leaderboards the widget had when it last loaded them. */
-    fun count(context: Context, id: Int): Int = preferences(context).getInt("count:$id", 0)
-
-    fun setCount(context: Context, id: Int, count: Int) {
-        val shown = shown(context, id)
-        preferences(context).edit()
-            .putInt("count:$id", count)
-            .putInt("shown:$id", if (shown < count) shown else 0)
-            .apply()
-    }
-
-    /** Which leaderboard the widget shows. */
-    fun shown(context: Context, id: Int): Int = preferences(context).getInt("shown:$id", 0)
-
-    fun show(context: Context, id: Int, index: Int) {
-        preferences(context).edit().putInt("shown:$id", index).apply()
+        preferences(context).edit().remove("apps:$id").apply()
     }
 }
 
@@ -158,7 +111,6 @@ class ScoresWidgetService : RemoteViewsService() {
             boards = apps.flatMap { app ->
                 runCatching { Leaderboards.load(app, directory, limit = 5) }.getOrDefault(emptyList())
             }
-            ScoresWidgetSettings.setCount(context, id, boards.size)
         }
 
         override fun getCount(): Int = boards.size
@@ -178,6 +130,7 @@ class ScoresWidgetService : RemoteViewsService() {
                 R.id.card_scores,
                 if (lines.isEmpty()) "No scores yet." else lines.joinToString("\n"),
             )
+            views.setOnClickFillInIntent(R.id.card, Intent())
             return views
         }
 
