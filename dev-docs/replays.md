@@ -13,10 +13,10 @@ A relative `FILE` is resolved against touchHLE's own directory, the one that con
 When a replay ends, touchHLE logs one line:
 
 ```
-Replay finished: 5691 frames in 96.8 s, frame time average 17.0 ms, 95th percentile 19.7 ms, longest 1041.7 ms, 8723614 Objective-C messages
+Replay finished: 5563 frames in 94.5 s, frame time average 17.0 ms, 95th percentile 19.0 ms, longest 803.0 ms, CPU time 62.2 s, 7303143 Objective-C messages
 ```
 
-The number of Objective-C messages the app sent is a quick check that two replays did the same thing: it is the same on every replay of a recording with the same touchHLE build, and almost any difference in what the app did changes it.
+CPU time is what the whole process used from the first frame to the end; it is left out where touchHLE cannot measure it. See [performance.md](performance.md) for using replays as benchmarks. The number of Objective-C messages the app sent is a quick check that two replays did the same thing: it is the same on every replay of a recording with the same touchHLE build, and almost any difference in what the app did changes it.
 
 ## What a recording contains
 
@@ -41,7 +41,7 @@ Start a replay from the same save state the recording started from.
 
 While input is recorded or replayed, the app does not see the host's clock. It sees a clock that starts at the recording's `clock` time, stands still while the app runs and moves only when every thread of the app waits, to the moment the first of them is due to wake. Timers, `sleep`, `gettimeofday`, `NSDate`, `CFAbsoluteTimeGetCurrent`, `mach_absolute_time`, `CACurrentMediaTime` and the rest all read it, so the app's frame timing, its random seeds taken from the time and its timers no longer depend on how fast the device is. The host still waits for each of those moments in real time, so the app runs at its usual speed, and frame times in the replay summary are real.
 
-Each read of the clock by the app moves it on by a microsecond, so that an app which waits for the time to change without sleeping does not wait forever. Objective-C dictionaries are enumerated in an order that is the same on every run.
+Each read of the clock by the app moves it on by a microsecond, so that an app which waits for the time to change without sleeping does not wait forever. The same clock supplies the random bits of UUIDs (`CFUUIDCreate`, `-[NSProcessInfo globallyUniqueString]`), and Objective-C dictionaries are enumerated in an order that is the same on every run.
 
 What is still not deterministic: anything decided by the host's audio playback (when an audio queue asks for its next buffer), the score server of [online.md](online.md), and files the app finds on disk from earlier runs. Mega Jump's rounds do not depend on the first two; the replay scripts clear the save.
 
@@ -53,7 +53,7 @@ What is still not deterministic: anything decided by the host's audio playback (
 
 ```
 $ dev-scripts/replay-mega-jump.sh ~/mega-jump-builds
-PASS com.getsetgames.megajump 12.0.0: Replay finished: 5405 frames in 92.6 s, frame time average 17.1 ms, 95th percentile 19.8 ms, longest 865.0 ms
+PASS com.getsetgames.megajump 12.0.0: Replay finished: 5892 frames in 99.5 s, frame time average 16.9 ms, 95th percentile 21.2 ms, longest 909.3 ms, CPU time 64.5 s, 12844653 Objective-C messages
 ```
 
 ## The Mega Jump recordings

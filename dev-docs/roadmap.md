@@ -65,12 +65,14 @@ Finished when two devices on the same network see each other's scores in the gam
 ## 5. Performance and sanitizing
 
 * Frame time and CPU profiling on the device for each playable build, using the recorded rounds as benchmarks.
-* Reproducible replays: record the random seed and the clock along with the input, so that a replay plays the same round every time and frame times can be compared between builds.
+* Reproducible replays: record the clock along with the input and give the app a clock that does not depend on the host's speed, so that a replay plays the same round every time (random seeds come from the clock) and frame times can be compared between builds.
 * Allocation and release history in the freed-object report of `--zombie-objects`.
 * Sanitizer builds of the host code and fuzzing of the file parsers (Mach-O, plist, zip, images, audio).
 * Optimise what profiling shows.
 
 Finished when each playable build has a recorded baseline and the sanitizer and fuzzing runs are clean.
+
+Done in December 2026 for the routine builds (2.0.2, 2.0.7, 12.0.0, 16.0.3): replays play the recorded round ([replays.md](replays.md)), the baselines and profile are in [performance.md](performance.md), and the fuzzing and sanitizer runs in [fuzzing.md](fuzzing.md). The emulator itself has not yet run under a sanitizer; that needs a hardware-assisted AddressSanitizer build of the Android app.
 
 ## 6. Maintenance
 
@@ -140,6 +142,6 @@ Everything known to be missing in the playable builds that no earlier stage cove
 * OpenFeint beyond leaderboards: challenges, friends, announcements and the dashboard itself.
 * Multiplayer, and "Use as remote" and "Use as display" in 12.0.0 and later, which search forever because there are no device-to-device sessions (`GKSession`, `GKMatch`).
 * Text set in the game's `BRLNSB.TTF` falls back to the system font.
-* The cause of the end-of-round crash seen in 16.0.2, which has not been reproduced.
+* The cause of the end-of-round crash seen in 16.0.2, which has not been reproduced. If it comes back under `--zombie-objects`, the report now says where the freed object was allocated and released.
 * Sound is a little rough. Find out whether that is the emulator (mixing, resampling, late buffers) or the game's own low-quality samples.
 * Checks never made or needing a person: the music and sound toggles; what the Mega Code screen of 12.0.0 shows; the deeper store and stage select screens of 2.0.x; leaderboards in 2.0 and 16.0.2; two devices seeing each other's scores.

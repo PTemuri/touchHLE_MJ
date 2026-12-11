@@ -18,6 +18,8 @@ All builds are unencrypted. Testing was done with the Android build of this bran
 | 20.0.0 | 4.3 | 6.1 | armv7 | `a43996e5fde2851af1867b5bcab09df4` | Does not start |
 | 21.0.4 | 5.0 | 8.3 | armv7 | `af5bdf67c2465352066c433a1404028c` | Does not start |
 
+2.0.2, 2.0.7, 12.0.0 and 16.0.3 each have a recorded round in `tests/mega-jump-recordings` that replays to the same Game Over screen every time ([replays.md](replays.md)). Their frame-time and CPU baselines are in [performance.md](performance.md).
+
 What "Playable" covers:
 
 * 2.0: main menu, level start, coin collection and scoring.
