@@ -15,6 +15,7 @@
 //! See also: [crate::frameworks::foundation::ns_object].
 
 use super::{id, msg, nil, release, retain, Class, ClassHostObject, ObjC, SEL};
+use crate::frameworks::foundation::ns_key_value_observing;
 use crate::mem::{
     guest_size_of, ConstPtr, ConstVoidPtr, GuestISize, GuestUSize, Mem, MutPtr, MutVoidPtr, Ptr,
     SafeRead,
@@ -168,6 +169,25 @@ pub(super) fn objc_setProperty(
         log_once!("TODO: Lock when atomic is set to true in objc_setProperty");
     }
 
+    // Synthesized setters tell key-value observers of the change.
+    let observed_key = if !ns_key_value_observing::has_observers(env, this) {
+        None
+    } else {
+        let setter = _cmd.as_str(&env.mem);
+        setter
+            .strip_prefix("set")
+            .and_then(|name| name.strip_suffix(':'))
+            .and_then(|name| {
+                let mut chars = name.chars();
+                let first = chars.next()?;
+                Some(first.to_lowercase().chain(chars).collect::<String>())
+            })
+            .filter(|key| ns_key_value_observing::is_observed(env, this, key))
+    };
+    if let Some(key) = &observed_key {
+        ns_key_value_observing::will_change(env, this, key);
+    }
+
     let ivar: MutPtr<id> = Ptr::from_bits(this.to_bits().checked_add_signed(offset).unwrap());
     let old = env.mem.read(ivar);
 
@@ -188,6 +208,9 @@ pub(super) fn objc_setProperty(
 
     if old != nil {
         release(env, old);
+    }
+    if let Some(key) = &observed_key {
+        ns_key_value_observing::did_change(env, this, key);
     }
 }
 

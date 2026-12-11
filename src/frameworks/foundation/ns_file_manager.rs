@@ -243,6 +243,17 @@ pub const CLASSES: ClassExports = objc_classes! {
     }
 }
 
+- (bool)createDirectoryAtURL:(id)url // NSURL *
+ withIntermediateDirectories:(bool)with_intermediates
+                  attributes:(id)attributes // NSDictionary *
+                       error:(MutPtr<id>)error { // NSError **
+    let path: id = msg![env; url path];
+    msg![env; this createDirectoryAtPath:path
+             withIntermediateDirectories:with_intermediates
+                              attributes:attributes
+                                   error:error]
+}
+
 - (bool)createDirectoryAtPath:(id)path // NSString *
                    attributes:(id)attributes { // NSDictionary*
     let error: MutPtr<id> = Ptr::null();

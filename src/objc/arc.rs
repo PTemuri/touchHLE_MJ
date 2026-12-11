@@ -10,9 +10,9 @@
 //! retain that follows it; here they do the plain operations, which has the
 //! same effect.
 
-use super::{autorelease, id, release, retain};
+use super::{autorelease, id, msg_class, release, retain, SEL};
 use crate::dyld::{export_c_func, FunctionExports};
-use crate::mem::{MutPtr, MutVoidPtr};
+use crate::mem::{ConstPtr, MutPtr, MutVoidPtr};
 use crate::Environment;
 
 fn objc_retain(env: &mut Environment, object: id) -> id {
@@ -58,7 +58,24 @@ fn objc_storeStrong(env: &mut Environment, location: MutPtr<id>, object: id) {
     release(env, old);
 }
 
+/// `@autoreleasepool` blocks push a pool and pop it again. The pool object
+/// stands for the token.
+fn objc_autoreleasePoolPush(env: &mut Environment) -> id {
+    msg_class![env; NSAutoreleasePool new]
+}
+
+fn objc_autoreleasePoolPop(env: &mut Environment, pool: id) {
+    release(env, pool);
+}
+
+fn sel_getUid(env: &mut Environment, name: ConstPtr<u8>) -> SEL {
+    super::selectors::sel_registerName(env, name)
+}
+
 pub const FUNCTIONS: FunctionExports = &[
+    export_c_func!(objc_autoreleasePoolPush()),
+    export_c_func!(objc_autoreleasePoolPop(_)),
+    export_c_func!(sel_getUid(_)),
     export_c_func!(objc_retain(_)),
     export_c_func!(objc_release(_)),
     export_c_func!(objc_autorelease(_)),

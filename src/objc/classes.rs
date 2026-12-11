@@ -521,6 +521,8 @@ fn substitute_classes(
         || name == "Crittercism"
         || name == "VGVunglePub"
         || name == "Kiip"
+        || name == "Fabric"
+        || name == "Crashlytics"
         || name.starts_with("FB") // Facebook
         || name.starts_with("Flurry")
         || name.starts_with("Mobclix")
@@ -809,13 +811,17 @@ impl ObjC {
                     let align_mask = max_alignment - 1;
                     diff = (diff + align_mask) & !align_mask;
 
-                    for (offset, _) in ivars.values_mut() {
+                    // The offsets live in variables in the app, which its
+                    // compiled code reads, so those are what must move.
+                    for (offset, _) in ivars.values() {
                         if offset.is_null() {
                             // anonymous bitfield
                             continue;
                         }
 
-                        *offset = Ptr::from_bits((*offset).to_bits() + diff);
+                        let variable: MutPtr<GuestUSize> = Ptr::from_bits(offset.to_bits());
+                        let value = mem.read(variable);
+                        mem.write(variable, value + diff);
                     }
                 }
 

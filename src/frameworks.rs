@@ -39,6 +39,7 @@ pub mod media_player;
 pub mod message_ui;
 pub mod openal;
 pub mod opengles;
+pub mod other_constants;
 pub mod security;
 pub mod store_kit;
 pub mod system_configuration;

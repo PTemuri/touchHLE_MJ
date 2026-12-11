@@ -361,6 +361,22 @@ fn CGRectIsNull(_env: &mut Environment, rect: CGRect) -> bool {
     rect == CGRectNull
 }
 
+fn CGRectIsEmpty(_env: &mut Environment, rect: CGRect) -> bool {
+    rect == CGRectNull || rect.size.width == 0.0 || rect.size.height == 0.0
+}
+
+/// Rectangles may have negative sizes; their edges are what count.
+fn CGRectContainsRect(_env: &mut Environment, outer: CGRect, inner: CGRect) -> bool {
+    let edges = |rect: CGRect| {
+        let (x0, x1) = (rect.origin.x, rect.origin.x + rect.size.width);
+        let (y0, y1) = (rect.origin.y, rect.origin.y + rect.size.height);
+        (x0.min(x1), x0.max(x1), y0.min(y1), y0.max(y1))
+    };
+    let (ox0, ox1, oy0, oy1) = edges(outer);
+    let (ix0, ix1, iy0, iy1) = edges(inner);
+    ox0 <= ix0 && ix1 <= ox1 && oy0 <= iy0 && iy1 <= oy1
+}
+
 fn CGRectOffset(_env: &mut Environment, rect: CGRect, dx: CGFloat, dy: CGFloat) -> CGRect {
     assert!(rect != CGRectNull); // TODO
     CGRect {
@@ -431,6 +447,8 @@ pub const FUNCTIONS: FunctionExports = &[
     export_c_func!(CGRectGetWidth(_)),
     export_c_func!(CGRectMake(_, _, _, _)),
     export_c_func!(CGRectIsNull(_)),
+    export_c_func!(CGRectIsEmpty(_)),
+    export_c_func!(CGRectContainsRect(_, _)),
     export_c_func!(CGRectOffset(_, _, _)),
     export_c_func!(CGRectInset(_, _, _)),
     export_c_func!(CGRectIntegral(_)),

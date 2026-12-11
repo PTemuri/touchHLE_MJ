@@ -423,7 +423,7 @@ pub fn run_run_loop(
                     if selector.as_str(&env.mem).ends_with(':') {
                         () = msg_send(env, (target, selector, argument));
                     } else {
-                        assert!(argument.is_null());
+                        // A selector without arguments ignores the object.
                         () = msg_send(env, (target, selector));
                     }
 

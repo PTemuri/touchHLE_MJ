@@ -116,6 +116,11 @@ pub const CLASSES: ClassExports = objc_classes! {
 }
 
 // These probably comes from some category related to plists.
+// Subscripting, as in array[index].
+- (id)objectAtIndexedSubscript:(NSUInteger)index {
+    msg![env; this objectAtIndex:index]
+}
+
 - (id)initWithContentsOfFile:(id)path { // NSString*
     release(env, this);
     let path = ns_string::to_rust_string(env, path);
@@ -366,6 +371,17 @@ pub const CLASSES: ClassExports = objc_classes! {
 }
 
 // These probably comes from some category related to plists.
+// Subscripting: array[index] = object, which appends at the end.
+- (())setObject:(id)object
+atIndexedSubscript:(NSUInteger)index {
+    let count: NSUInteger = msg![env; this count];
+    if index == count {
+        msg![env; this addObject:object]
+    } else {
+        msg![env; this replaceObjectAtIndex:index withObject:object]
+    }
+}
+
 - (id)initWithContentsOfFile:(id)path { // NSString*
     release(env, this);
     let path = ns_string::to_rust_string(env, path);

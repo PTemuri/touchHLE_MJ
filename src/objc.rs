@@ -25,12 +25,14 @@ use std::collections::HashMap;
 
 mod arc;
 mod classes;
+mod introspection;
 mod messages;
 mod methods;
 mod objects;
 mod properties;
 mod selectors;
 mod synchronization;
+mod weak;
 
 pub use classes::{objc_classes, Class, ClassExports, ClassTemplate};
 pub use messages::{
@@ -43,6 +45,7 @@ pub use objects::{
 };
 pub use properties::todo_objc_setter;
 pub use selectors::{selector, SEL};
+pub use weak::release_associated_objects;
 
 use crate::Environment;
 use classes::{
@@ -62,7 +65,10 @@ pub fn method_for_selector(env: &mut Environment, class: Class, sel: SEL) -> IMP
     }
     class_getMethodImplementation(env, class, sel)
 }
-use messages::{objc_msgSendSuper2, objc_msgSend_stret, MsgSendSignature, MsgSendSuperSignature};
+use messages::{
+    objc_msgSendSuper2, objc_msgSendSuper2_stret, objc_msgSend_stret, MsgSendSignature,
+    MsgSendSuperSignature,
+};
 use methods::method_list_t;
 use objects::{objc_object, object_getClass, HostObjectEntry};
 use properties::{ivar_list_t, objc_copyStruct, objc_getProperty, objc_setProperty};
@@ -109,6 +115,10 @@ pub struct ObjC {
 
     /// Number of messages sent so far, reported at the end of a replay.
     pub messages_sent: u64,
+
+    /// Weak references and associated objects.
+    weak: weak::State,
+    introspection: introspection::State,
 }
 
 impl ObjC {
@@ -123,6 +133,8 @@ impl ObjC {
             initializer_threads: HashMap::new(),
             message_type_info: None,
             messages_sent: 0,
+            weak: Default::default(),
+            introspection: Default::default(),
         }
     }
 }
@@ -142,7 +154,12 @@ pub const DYLIB: HostDylib = HostDylib {
     // needs `__objc_empty_cache`, which is exported here.
     class_exports: &[crate::libc::blocks::CLASSES],
     constant_exports: &[CONSTANTS],
-    function_exports: &[FUNCTIONS, arc::FUNCTIONS],
+    function_exports: &[
+        FUNCTIONS,
+        arc::FUNCTIONS,
+        weak::FUNCTIONS,
+        introspection::FUNCTIONS,
+    ],
 };
 
 const CONSTANTS: ConstantExports = &[
@@ -168,6 +185,7 @@ const FUNCTIONS: FunctionExports = &[
     export_c_func!(objc_msgSend(_, _)),
     export_c_func!(objc_msgSend_stret(_, _, _)),
     export_c_func!(objc_msgSendSuper2(_, _)),
+    export_c_func!(objc_msgSendSuper2_stret(_, _, _)),
     export_c_func!(objc_getClass(_)),
     export_c_func!(objc_getProperty(_, _, _, _)),
     export_c_func!(objc_setProperty(_, _, _, _, _, _)),

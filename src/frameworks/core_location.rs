@@ -95,4 +95,12 @@ const CONSTANTS: ConstantExports = &[
         "_kCLLocationAccuracyHundredMeters",
         HostConstant::Custom(|env| env.mem.alloc_and_write(100f64).cast().cast_const()),
     ),
+    (
+        "_kCLDistanceFilterNone",
+        HostConstant::Custom(|env| env.mem.alloc_and_write(-1f64).cast().cast_const()),
+    ),
+    (
+        "_kCLLocationAccuracyThreeKilometers",
+        HostConstant::Custom(|env| env.mem.alloc_and_write(3000f64).cast().cast_const()),
+    ),
 ];

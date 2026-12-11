@@ -499,6 +499,11 @@ pub const CLASSES: ClassExports = objc_classes! {
     this
 }
 
+// Subscripting, as in dictionary[key].
+- (id)objectForKeyedSubscript:(id)key {
+    msg![env; this objectForKey:key]
+}
+
 - (())enumerateKeysAndObjectsUsingBlock:(MutVoidPtr)block {
     () = msg![env; this enumerateKeysAndObjectsWithOptions:0u32 usingBlock:block];
 }
@@ -670,6 +675,16 @@ pub const CLASSES: ClassExports = objc_classes! {
 }
 
 // These probably comes from some category related to plists.
+// Subscripting: dictionary[key] = object, where nil removes it.
+- (())setObject:(id)object
+forKeyedSubscript:(id)key {
+    if object == nil {
+        msg![env; this removeObjectForKey:key]
+    } else {
+        msg![env; this setObject:object forKey:key]
+    }
+}
+
 - (id)initWithContentsOfFile:(id)path { // NSString*
     release(env, this);
     let path = ns_string::to_rust_string(env, path);

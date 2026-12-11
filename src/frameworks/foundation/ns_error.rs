@@ -201,4 +201,54 @@ pub const CONSTANTS: ConstantExports = &[
         "_NSStreamFileCurrentOffsetKey",
         HostConstant::NSString("NSStreamFileCurrentOffsetKey"),
     ),
+    (
+        "_NSFileProtectionKey",
+        HostConstant::NSString("NSFileProtectionKey"),
+    ),
+    (
+        "_NSFileProtectionNone",
+        HostConstant::NSString("NSFileProtectionNone"),
+    ),
+    (
+        "_NSFileProtectionComplete",
+        HostConstant::NSString("NSFileProtectionComplete"),
+    ),
+    ("_NSFontAttributeName", HostConstant::NSString("NSFont")),
+    (
+        "_NSForegroundColorAttributeName",
+        HostConstant::NSString("NSColor"),
+    ),
+    (
+        "_NSParagraphStyleAttributeName",
+        HostConstant::NSString("NSParagraphStyle"),
+    ),
+    ("_NSShadowAttributeName", HostConstant::NSString("NSShadow")),
+    ("_NSKeyValueChangeKindKey", HostConstant::NSString("kind")),
+    ("_NSKeyValueChangeNewKey", HostConstant::NSString("new")),
+    ("_NSKeyValueChangeOldKey", HostConstant::NSString("old")),
+    (
+        "_NSKeyValueChangeNotificationIsPriorKey",
+        HostConstant::NSString("notificationIsPrior"),
+    ),
+    (
+        "_NSLocaleGroupingSeparator",
+        HostConstant::NSString("grouping"),
+    ),
+    (
+        "_NSURLCreationDateKey",
+        HostConstant::NSString("NSURLCreationDateKey"),
+    ),
+    (
+        "_NSURLLocalizedNameKey",
+        HostConstant::NSString("NSURLLocalizedNameKey"),
+    ),
+    (
+        "_NSURLLocalizedTypeDescriptionKey",
+        HostConstant::NSString("NSURLLocalizedTypeDescriptionKey"),
+    ),
+    (
+        "_NSFoundationVersionNumber",
+        // iOS 5.0, the oldest version 21.0.4 runs on.
+        HostConstant::Custom(|env| env.mem.alloc_and_write(881.0f64).cast().cast_const()),
+    ),
 ];

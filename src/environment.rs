@@ -498,6 +498,22 @@ impl Environment {
             }
         }
 
+        // From iOS 5, libSystem provides the unwinder that libgcc_s used to,
+        // so apps built with libc++ for it use the unwinder without linking
+        // libgcc_s.
+        let gcc_path = "/usr/lib/libgcc_s.1.dylib";
+        let links = |path: &str| executable.dynamic_libraries.iter().any(|d| d == path);
+        if links("/usr/lib/libc++.1.dylib") && !links(gcc_path) {
+            let dylib = mach_o::MachO::load_from_file(
+                fs::GuestPath::new(gcc_path),
+                &fs,
+                &mut mem,
+                0x30000000,
+            )
+            .map_err(|e| format!("Could not load bundled dylib: {e}"))?;
+            dylibs.push(dylib);
+        }
+
         let entry_point_addr = executable
             .entry_point_pc
             .ok_or_else(|| {

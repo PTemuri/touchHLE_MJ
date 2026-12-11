@@ -276,7 +276,14 @@ fn objc_msgSend_inner(
             );
         }
 
-        let host_object = env.objc.get_host_object(class).unwrap();
+        let Some(host_object) = env.objc.get_host_object(class) else {
+            panic!(
+                "Message {} sent to {:?}, whose class {:?} touchHLE does not know",
+                selector.as_str(&env.mem),
+                receiver,
+                class
+            );
+        };
 
         if let Some(&super::ClassHostObject {
             superclass,
@@ -476,6 +483,28 @@ pub(super) fn objc_msgSendSuper2(
 
     // Rewrite first argument to match the normal ABI.
     crate::abi::write_next_arg(&mut 0, env.cpu.regs_mut(), &mut env.mem, receiver);
+
+    objc_msgSend_inner(
+        env,
+        receiver,
+        selector,
+        /* super2: */ Some(class),
+        /* tolerate_type_mismatch: */ false,
+        /* skip_initialize: */ false,
+    )
+}
+
+pub(super) fn objc_msgSendSuper2_stret(
+    env: &mut Environment,
+    _stret: MutVoidPtr,
+    super_ptr: ConstPtr<objc_super>,
+    selector: SEL,
+) {
+    let objc_super { receiver, class } = env.mem.read(super_ptr);
+
+    // Rewrite the receiver argument, which follows the result pointer, to
+    // match the normal ABI.
+    crate::abi::write_next_arg(&mut 1, env.cpu.regs_mut(), &mut env.mem, receiver);
 
     objc_msgSend_inner(
         env,

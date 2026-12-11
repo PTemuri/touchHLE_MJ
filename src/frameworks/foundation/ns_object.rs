@@ -15,7 +15,7 @@
 //! See also: [crate::objc], especially the `objects` module.
 
 use super::ns_string::{from_rust_string, to_rust_string};
-use super::{NSTimeInterval, NSUInteger};
+use super::{ns_key_value_observing, NSTimeInterval, NSUInteger};
 use crate::frameworks::foundation::ns_run_loop::{
     add_perform_request, cancel_perform_requests, run_loop_for_thread_id,
 };
@@ -126,6 +126,8 @@ pub const CLASSES: ClassExports = objc_classes! {
     log_dbg!("[{:?} release]", this);
     if env.objc.decrement_refcount(this) {
         () = msg![env; this dealloc];
+        crate::objc::release_associated_objects(env, this);
+        ns_key_value_observing::forget_object(env, this);
     }
 }
 - (id)autorelease {
@@ -258,11 +260,29 @@ forUndefinedKey:(id)key { // NSString*
         env.objc.debug_all_class_ivars_as_strings(class).join(", "));
 }
 
-- (())willChangeValueForKey:(id)_key { // NSString *
-    log_once!("TODO: NSObject willChangeValueForKey:");
+- (())willChangeValueForKey:(id)key { // NSString *
+    let key = to_rust_string(env, key).to_string();
+    ns_key_value_observing::will_change(env, this, &key);
 }
-- (())didChangeValueForKey:(id)_key { // NSString *
-    log_once!("TODO: NSObject didChangeValueForKey:");
+- (())didChangeValueForKey:(id)key { // NSString *
+    let key = to_rust_string(env, key).to_string();
+    ns_key_value_observing::did_change(env, this, &key);
+}
+
+- (())addObserver:(id)observer
+       forKeyPath:(id)key_path // NSString *
+          options:(NSUInteger)options
+          context:(MutVoidPtr)context {
+    ns_key_value_observing::add_observer(env, this, observer, key_path, options, context);
+}
+- (())removeObserver:(id)observer
+          forKeyPath:(id)key_path { // NSString *
+    ns_key_value_observing::remove_observer(env, this, observer, key_path);
+}
+- (())removeObserver:(id)observer
+          forKeyPath:(id)key_path // NSString *
+             context:(MutVoidPtr)_context {
+    ns_key_value_observing::remove_observer(env, this, observer, key_path);
 }
 
 - (bool)respondsToSelector:(SEL)selector {

@@ -640,6 +640,80 @@ pub const CONSTANTS: ConstantExports = &[
         "_UIApplicationWillChangeStatusBarOrientationNotification",
         HostConstant::NSString("UIApplicationWillChangeStatusBarOrientationNotification"),
     ),
+    (
+        "_UIKeyboardWillChangeFrameNotification",
+        HostConstant::NSString("UIKeyboardWillChangeFrameNotification"),
+    ),
+    (
+        "_UIKeyboardDidChangeFrameNotification",
+        HostConstant::NSString("UIKeyboardDidChangeFrameNotification"),
+    ),
+    (
+        "_UITextAttributeTextColor",
+        HostConstant::NSString("UITextAttributeTextColor"),
+    ),
+    (
+        "_UITextAttributeTextShadowColor",
+        HostConstant::NSString("UITextAttributeTextShadowColor"),
+    ),
+    (
+        "_UITextAttributeFont",
+        HostConstant::NSString("UITextAttributeFont"),
+    ),
+    (
+        "_UITextAttributeTextShadowOffset",
+        HostConstant::NSString("UITextAttributeTextShadowOffset"),
+    ),
+    (
+        "_UIActivityTypeAirDrop",
+        HostConstant::NSString("com.apple.UIKit.activity.AirDrop"),
+    ),
+    (
+        "_UIActivityTypePrint",
+        HostConstant::NSString("com.apple.UIKit.activity.Print"),
+    ),
+    (
+        "_UIActivityTypeAddToReadingList",
+        HostConstant::NSString("com.apple.UIKit.activity.AddToReadingList"),
+    ),
+    (
+        "_UIActivityTypeAssignToContact",
+        HostConstant::NSString("com.apple.UIKit.activity.AssignToContact"),
+    ),
+    (
+        "_UIActivityTypeCopyToPasteboard",
+        HostConstant::NSString("com.apple.UIKit.activity.CopyToPasteboard"),
+    ),
+    (
+        "_UIActivityTypeSaveToCameraRoll",
+        HostConstant::NSString("com.apple.UIKit.activity.SaveToCameraRoll"),
+    ),
+    (
+        "_UIActivityTypePostToFacebook",
+        HostConstant::NSString("com.apple.UIKit.activity.PostToFacebook"),
+    ),
+    (
+        "_UIActivityTypePostToTwitter",
+        HostConstant::NSString("com.apple.UIKit.activity.PostToTwitter"),
+    ),
+    (
+        "_UIActivityTypeMail",
+        HostConstant::NSString("com.apple.UIKit.activity.Mail"),
+    ),
+    (
+        "_UIActivityTypeMessage",
+        HostConstant::NSString("com.apple.UIKit.activity.Message"),
+    ),
+    (
+        "_UILayoutFittingCompressedSize",
+        HostConstant::Custom(|env| {
+            let size = crate::frameworks::core_graphics::CGSize {
+                width: 0.0,
+                height: 0.0,
+            };
+            env.mem.alloc_and_write(size).cast().cast_const()
+        }),
+    ),
 ];
 
 pub const FUNCTIONS: FunctionExports = &[export_c_func!(UIApplicationMain(_, _, _, _))];

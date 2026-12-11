@@ -16,7 +16,10 @@
 use super::blocks::{block_copy, block_function, block_release, invoke_block};
 use crate::abi::{CallFromHost, GuestFunction};
 use crate::dyld::{export_c_func, ConstantExports, FunctionExports, HostConstant};
-use crate::mem::{ConstPtr, ConstVoidPtr, GuestUSize, MutPtr, MutVoidPtr, Ptr};
+use crate::libc::semaphore::{sem_init, sem_post, sem_t};
+use crate::mem::{
+    guest_size_of, ConstPtr, ConstVoidPtr, GuestISize, GuestUSize, MutPtr, MutVoidPtr, Ptr,
+};
 use crate::Environment;
 use std::collections::{HashMap, VecDeque};
 use std::time::{Duration, Instant};
@@ -56,6 +59,8 @@ pub struct State {
     labels: HashMap<MutVoidPtr, MutVoidPtr>,
     pending: VecDeque<Item>,
     groups: HashMap<MutVoidPtr, Group>,
+    sources: HashMap<MutVoidPtr, Source>,
+    source_type_timer: Option<ConstVoidPtr>,
 }
 
 fn state(env: &mut Environment) -> &mut State {
@@ -143,7 +148,12 @@ pub fn run_pending(env: &mut Environment) -> Option<Instant> {
     for item in due {
         run_item(env, item);
     }
-    state(env).pending.iter().filter_map(|item| item.due).min()
+    run_due_sources(env, now);
+    let next_item = state(env).pending.iter().filter_map(|item| item.due).min();
+    match (next_item, next_source_due(env)) {
+        (Some(a), Some(b)) => Some(a.min(b)),
+        (a, b) => a.or(b),
+    }
 }
 
 /// Run a block that takes one `BOOL` on the main thread after `delay`, as
@@ -360,10 +370,216 @@ fn dispatch_group_wait(env: &mut Environment, group: MutVoidPtr, _timeout: Dispa
     }
 }
 
-pub const CONSTANTS: ConstantExports = &[(
-    "__dispatch_main_q",
-    HostConstant::Custom(|env: &mut Environment| -> ConstVoidPtr { main_queue(env).cast_const() }),
-)];
+/// A dispatch source. Only timers exist.
+struct Source {
+    handler: Option<MutVoidPtr>,
+    cancel_handler: Option<MutVoidPtr>,
+    next_due: Option<Instant>,
+    /// `None` for a timer that fires once.
+    interval: Option<Duration>,
+    suspended: bool,
+    cancelled: bool,
+}
+
+fn run_due_sources(env: &mut Environment, now: Instant) {
+    let due: Vec<(MutVoidPtr, MutVoidPtr)> = state(env)
+        .sources
+        .iter()
+        .filter(|(_, source)| !source.suspended && !source.cancelled)
+        .filter(|(_, source)| source.next_due.is_some_and(|due| due <= now))
+        .filter_map(|(&object, source)| source.handler.map(|handler| (object, handler)))
+        .collect();
+    for (object, handler) in due {
+        let source = state(env).sources.get_mut(&object).unwrap();
+        source.next_due = match source.interval {
+            Some(interval) => Some(source.next_due.unwrap().max(now - interval) + interval),
+            None => None,
+        };
+        invoke_block(env, handler);
+    }
+}
+
+fn next_source_due(env: &mut Environment) -> Option<Instant> {
+    state(env)
+        .sources
+        .values()
+        .filter(|source| !source.suspended && !source.cancelled && source.handler.is_some())
+        .filter_map(|source| source.next_due)
+        .min()
+}
+
+fn dispatch_source_create(
+    env: &mut Environment,
+    source_type: ConstVoidPtr,
+    _handle: GuestUSize,
+    _mask: GuestUSize,
+    _queue: MutVoidPtr,
+) -> MutVoidPtr {
+    let timer = state(env).source_type_timer;
+    assert_eq!(
+        Some(source_type),
+        timer,
+        "Only timer dispatch sources exist"
+    );
+    let object = new_queue(env);
+    state(env).sources.insert(
+        object,
+        Source {
+            handler: None,
+            cancel_handler: None,
+            next_due: None,
+            interval: None,
+            suspended: true,
+            cancelled: false,
+        },
+    );
+    object
+}
+
+fn dispatch_source_set_timer(
+    env: &mut Environment,
+    source: MutVoidPtr,
+    start: DispatchTime,
+    interval: u64,
+    _leeway: u64,
+) {
+    let next_due = instant_for(env, start);
+    let interval = (interval != DISPATCH_TIME_FOREVER).then(|| Duration::from_nanos(interval));
+    let source = state(env).sources.get_mut(&source).unwrap();
+    source.next_due = next_due;
+    source.interval = interval;
+}
+
+fn dispatch_source_set_event_handler(
+    env: &mut Environment,
+    source: MutVoidPtr,
+    handler: MutVoidPtr,
+) {
+    let handler = (!handler.is_null()).then(|| block_copy(env, handler));
+    let old = std::mem::replace(
+        &mut state(env).sources.get_mut(&source).unwrap().handler,
+        handler,
+    );
+    if let Some(old) = old {
+        block_release(env, old);
+    }
+}
+
+fn dispatch_source_set_cancel_handler(
+    env: &mut Environment,
+    source: MutVoidPtr,
+    handler: MutVoidPtr,
+) {
+    let handler = (!handler.is_null()).then(|| block_copy(env, handler));
+    let old = std::mem::replace(
+        &mut state(env).sources.get_mut(&source).unwrap().cancel_handler,
+        handler,
+    );
+    if let Some(old) = old {
+        block_release(env, old);
+    }
+}
+
+fn dispatch_source_cancel(env: &mut Environment, source: MutVoidPtr) {
+    let source = state(env).sources.get_mut(&source).unwrap();
+    if source.cancelled {
+        return;
+    }
+    source.cancelled = true;
+    if let Some(cancel_handler) = source.cancel_handler.take() {
+        state(env).pending.push_back(Item {
+            work: Work::Block(cancel_handler),
+            group: None,
+            due: None,
+        });
+    }
+}
+
+fn dispatch_source_testcancel(env: &mut Environment, source: MutVoidPtr) -> GuestUSize {
+    state(env)
+        .sources
+        .get(&source)
+        .is_some_and(|source| source.cancelled)
+        .into()
+}
+
+fn dispatch_resume(env: &mut Environment, object: MutVoidPtr) {
+    if let Some(source) = state(env).sources.get_mut(&object) {
+        source.suspended = false;
+    }
+}
+
+fn dispatch_suspend(env: &mut Environment, object: MutVoidPtr) {
+    if let Some(source) = state(env).sources.get_mut(&object) {
+        source.suspended = true;
+    }
+}
+
+/// A semaphore is a libc semaphore in guest memory. Waiting on the main
+/// thread first runs the work that is waiting there, since that is often what
+/// will signal it.
+fn dispatch_semaphore_create(env: &mut Environment, value: GuestISize) -> MutVoidPtr {
+    if value < 0 {
+        return MutVoidPtr::null();
+    }
+    let semaphore: MutPtr<sem_t> = env.mem.alloc(guest_size_of::<sem_t>()).cast();
+    sem_init(env, semaphore, 0, value as u32);
+    semaphore.cast()
+}
+
+fn dispatch_semaphore_signal(env: &mut Environment, semaphore: MutVoidPtr) -> GuestISize {
+    sem_post(env, semaphore.cast());
+    0
+}
+
+fn dispatch_semaphore_wait(
+    env: &mut Environment,
+    semaphore: MutVoidPtr,
+    timeout: DispatchTime,
+) -> GuestISize {
+    loop {
+        if env.sem_decrement(semaphore.cast(), false) {
+            return 0;
+        }
+        if env.current_thread == 0 {
+            if let Some(item) = state(env).pending.pop_front() {
+                if item.due.is_none_or(|due| due <= env.clock.now()) {
+                    run_item(env, item);
+                    continue;
+                }
+                state(env).pending.push_front(item);
+            }
+        }
+        if timeout != DISPATCH_TIME_FOREVER {
+            return 1;
+        }
+        env.sem_decrement(semaphore.cast(), true);
+        return 0;
+    }
+}
+
+pub const CONSTANTS: ConstantExports = &[
+    (
+        "__dispatch_main_q",
+        HostConstant::Custom(|env: &mut Environment| -> ConstVoidPtr {
+            main_queue(env).cast_const()
+        }),
+    ),
+    (
+        "__dispatch_source_type_timer",
+        HostConstant::Custom(|env: &mut Environment| -> ConstVoidPtr {
+            let timer = env.mem.alloc(4).cast_const();
+            state(env).source_type_timer = Some(timer);
+            timer
+        }),
+    ),
+    (
+        "__dispatch_queue_attr_concurrent",
+        HostConstant::Custom(|env: &mut Environment| -> ConstVoidPtr {
+            env.mem.alloc(4).cast_const()
+        }),
+    ),
+];
 
 pub const FUNCTIONS: FunctionExports = &[
     export_c_func!(dispatch_time(_, _)),
@@ -388,4 +604,15 @@ pub const FUNCTIONS: FunctionExports = &[
     export_c_func!(dispatch_group_async(_, _, _)),
     export_c_func!(dispatch_group_notify(_, _, _)),
     export_c_func!(dispatch_group_wait(_, _)),
+    export_c_func!(dispatch_source_create(_, _, _, _)),
+    export_c_func!(dispatch_source_set_timer(_, _, _, _)),
+    export_c_func!(dispatch_source_set_event_handler(_, _)),
+    export_c_func!(dispatch_source_set_cancel_handler(_, _)),
+    export_c_func!(dispatch_source_cancel(_)),
+    export_c_func!(dispatch_source_testcancel(_)),
+    export_c_func!(dispatch_resume(_)),
+    export_c_func!(dispatch_suspend(_)),
+    export_c_func!(dispatch_semaphore_create(_)),
+    export_c_func!(dispatch_semaphore_signal(_)),
+    export_c_func!(dispatch_semaphore_wait(_, _)),
 ];

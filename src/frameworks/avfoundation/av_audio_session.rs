@@ -127,4 +127,42 @@ pub const CONSTANTS: ConstantExports = &[
         "_AVAudioSessionInterruptionTypeKey",
         HostConstant::NSString("AVAudioSessionInterruptionTypeKey"),
     ),
+    (
+        "_AVAudioSessionMediaServicesWereResetNotification",
+        HostConstant::NSString("AVAudioSessionMediaServicesWereResetNotification"),
+    ),
+    (
+        "_AVAudioSessionRouteChangeNotification",
+        HostConstant::NSString("AVAudioSessionRouteChangeNotification"),
+    ),
+    (
+        "_AVAudioSessionRouteChangeReasonKey",
+        HostConstant::NSString("AVAudioSessionRouteChangeReasonKey"),
+    ),
+    (
+        "_AVLayerVideoGravityResize",
+        HostConstant::NSString("AVLayerVideoGravityResize"),
+    ),
+    (
+        "_AVLayerVideoGravityResizeAspect",
+        HostConstant::NSString("AVLayerVideoGravityResizeAspect"),
+    ),
+    (
+        "_AVLayerVideoGravityResizeAspectFill",
+        HostConstant::NSString("AVLayerVideoGravityResizeAspectFill"),
+    ),
+    (
+        "_AVPlayerItemDidPlayToEndTimeNotification",
+        HostConstant::NSString("AVPlayerItemDidPlayToEndTimeNotification"),
+    ),
+    (
+        "_AVPlayerItemFailedToPlayToEndTimeNotification",
+        HostConstant::NSString("AVPlayerItemFailedToPlayToEndTimeNotification"),
+    ),
+    (
+        "_AVPlayerItemPlaybackStalledNotification",
+        HostConstant::NSString("AVPlayerItemPlaybackStalledNotification"),
+    ),
+    ("_AVMediaTypeAudio", HostConstant::NSString("soun")),
+    ("_AVMediaTypeVideo", HostConstant::NSString("vide")),
 ];
