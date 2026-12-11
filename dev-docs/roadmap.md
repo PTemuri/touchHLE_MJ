@@ -91,6 +91,8 @@ Done in December 2026, apart from one check: every dependency is current or has 
 * Whatever the first interface round left open.
 * "Forget me" for the score server in the interface.
 
+Done in December 2026: "Share…" in a game's menu, and "Forget me…" in "Online", which uses the signed forget request that both servers already had, so neither server changed. The review of the library fixed long names, large text, theme changes and the light theme's system bars; what it left is listed under "Known gaps" in [android-app.md](android-app.md). Sharing was checked up to the share sheet on the Galaxy S22 and by sharing to touchHLE itself; sending to a second device has not been tried, because there is none.
+
 ## 8. Release
 
 * Release builds from the workflow and signing key set up in stage 0.

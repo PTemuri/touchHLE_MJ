@@ -22,6 +22,8 @@ Everything else the game sends still goes nowhere. The only network traffic is b
 
 The first time touchHLE talks to a server, the server gives that copy of touchHLE a player identity. It is kept in `touchHLE_scores.json` next to `touchHLE_apps`. Delete that file and you are a new player to the server.
 
+To be removed from a server, tap "Forget me…" in "Online" on Android. touchHLE sends the signed `/v1/players/forget` request, the server deletes the player and all their scores, and touchHLE drops the identity for that server. The server's operator can do the same with `--forget PLAYER` (Python) or by deleting the player's rows (Cloudflare).
+
 Leaderboards are kept per game and per game version: a score from 2.0.7 is never listed against one from 16.0.3.
 
 ## What each Mega Jump version does with it
@@ -109,7 +111,7 @@ python3 score-server/score_server.py --database scores.sqlite3 --forget PLAYER_I
 npx wrangler d1 execute touchhle-mj-scores --remote --command "DELETE FROM best WHERE player = 'PLAYER_ID'; DELETE FROM players WHERE id = 'PLAYER_ID'"
 ```
 
-The player id is in the player's `touchHLE_scores.json` and in touchHLE's log ("Signed in to the score server as …"). The protocol also has a signed "forget me" request, which touchHLE does not offer in its interface yet.
+The player id is in the player's `touchHLE_scores.json` and in touchHLE's log ("Signed in to the score server as …"). Players can also remove themselves with "Forget me…" in the Android app, which sends the signed forget request.
 
 Before a server is opened to people you do not know, they should be told the above.
 
