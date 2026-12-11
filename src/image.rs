@@ -151,8 +151,12 @@ impl Image {
             )
         };
         if pixels.is_null() {
-            let reason = unsafe { CStr::from_ptr(stbi_failure_reason()) };
-            return Err(reason.to_str().unwrap().to_string());
+            let reason = unsafe { stbi_failure_reason() };
+            if reason.is_null() {
+                return Err("unknown error".to_string());
+            }
+            let reason = unsafe { CStr::from_ptr(reason) };
+            return Err(reason.to_string_lossy().into_owned());
         }
 
         let width: u32 = x.try_into().unwrap();
