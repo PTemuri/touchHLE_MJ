@@ -11,7 +11,7 @@ use crate::dyld::FunctionExports;
 use crate::mem::{ConstVoidPtr, GuestUSize, MutPtr, MutVoidPtr};
 use crate::{export_c_func, Environment};
 use aes::cipher::{BlockCipherDecrypt, BlockCipherEncrypt, KeyInit};
-use digest::Digest;
+use sha2::Digest;
 use md5::Md5;
 use sha1::Sha1;
 use sha2::Sha256;
