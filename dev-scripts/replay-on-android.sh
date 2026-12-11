@@ -22,7 +22,7 @@ fi
 
 IPA=$1
 RECORDING=$2
-LIMIT=${3:-180}
+LIMIT=${3:-300}
 PACKAGE=${TOUCHHLE_PACKAGE:-org.touchhle.android.unofficial}
 LOG=${REPLAY_LOG:-replay.log}
 DIR=/sdcard/Android/data/$PACKAGE/files
