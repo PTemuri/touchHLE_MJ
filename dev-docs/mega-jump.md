@@ -36,7 +36,7 @@ Remaining problems:
 
 * 16.0.x: "Use as remote" and "Use as display" search for another device forever, because there are no Game Kit sessions.
 * Web pages stay blank: the "get set" page of 2.0.x and the offers page behind "FREE MP!" show their bars and an empty page, as they would on a device with no connection. "Done" leaves them.
-* The Facebook, Twitter and YouTube buttons open the link in the device's browser and end the game, which is how touchHLE treats every link an app opens.
+* The Facebook, Twitter, YouTube and "more games" buttons open in-game web pages, which touchHLE cannot show. It opens the page in the device's browser instead, and the game waits behind it, paused, until touchHLE comes back; its own web page screen is then blank, and "Done" leaves it. The pages are those of 2012 and may no longer exist.
 * Sound is a little rough. Sound and tilt control were checked by a person on 11 December 2026 and both work.
 * 16.0.2: after a crash that interrupted the end of a round, the next three launches crashed at the same point with a message sent to a freed object. It stopped once a round completed, and has not happened again in seventeen rounds, including on a fresh save.
 * 17.0.4: the weekly rank on the Game Over screen invites the player to log in to Game Center. Nothing happens when it is left alone.

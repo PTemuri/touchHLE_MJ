@@ -6,15 +6,19 @@ The Android app opens on a library of the games you have added. This page descri
 
 **Add a game.** Tap "Add game" and choose one or more `.ipa` files from any folder or cloud drive the system file picker can reach. You can also open or share an `.ipa` from another app, such as a file manager, and choose touchHLE. The file is copied into touchHLE's own folder, so the original can be deleted afterwards. A file that is not an app touchHLE can read is refused, and so is an exact copy of a build that is already there.
 
-**Online scores.** "Online" takes the address of a score server and the name to show for your scores. They apply to every game. See [online.md](online.md). "Forget me…" in the same dialog asks that server to delete your player and every score this copy of touchHLE has posted there, and then forgets the identity the server gave it. It does nothing to other servers. If the request fails, nothing is deleted on either side and it can be tried again.
+**Online scores.** "Online" takes the address of a score server and the name to show for your scores. They apply to every game; a build's Options can give it another server or name. See [online.md](online.md). "Forget me…" in the same dialog asks that server to delete your player and every score this copy of touchHLE has posted there, and then forgets the identity the server gave it. It does nothing to other servers. If the request fails, nothing is deleted on either side and it can be tried again.
 
 **Play.** Tap a game. Each build of a game is a separate entry, with its version under its name and the time it was last played.
+
+**High scores.** "Scores" shows the leaderboards of every build in the library from its score server, best of all time or of this week, without starting a game. Your own scores are highlighted. It is drawn over a background of its own, with no game's pictures.
+
+**Links.** When a game opens a link or a web page, the page opens in the device's browser and the game waits, with its sound paused. Coming back to touchHLE resumes it where it was. The same happens when touchHLE goes to the background for any other reason, such as the Home button.
 
 **The ⋮ menu** of an entry, also shown by a long press:
 
 | Action | What it does |
 |---|---|
-| Options… | Device (iPhone, iPhone 4, iPhone 5 or iPad, or the one chosen for the game), orientation at start, rendering scale, network access and any other touchHLE options, for this build only. |
+| Options… | Device (iPhone, iPhone 4, iPhone 5 or iPad, or the one chosen for the game), orientation at start, rendering scale, network access, a score server and player name for this build in place of those in "Online", and any other touchHLE options, for this build only. |
 | Add to home screen | Asks the home screen to pin a shortcut that starts this build directly. The shortcut has the game's own name; its icon is the game's own icon with the version number along the bottom. |
 | Share… | Hands the game's `.ipa` file to the system share sheet, for example to send it to another device with Quick Share. On a device with touchHLE_MJ, opening the received file and choosing touchHLE adds it to the library. |
 | Rename… | Changes the name shown in the library. Shortcuts keep the game's own name. |
@@ -26,6 +30,8 @@ The Android app opens on a library of the games you have added. This page descri
 Most launchers draw the app's own icon as a small badge on the corner of a pinned shortcut. The version number is kept to the left of the icon so that the badge does not cover it.
 
 When touchHLE cannot start a build, for example because of a misspelt option, it shows the reason in a message.
+
+**The high scores widget.** Add "High scores" from the home screen's widget list. It asks which builds to show, then shows one leaderboard at a time; ◀ and ▶ step through them, and tapping the bottom line opens the high scores screen. It can be resized in both directions and fetches the scores about once an hour, and again whenever the score settings change. The arrows take the place of swiping: launchers keep sideways swipes on the home screen for turning pages, so a widget cannot have them, and a `StackView`, the one collection widget that swipes, swipes up and down.
 
 **About and licences.** The line at the bottom of the library shows touchHLE_MJ's version. Tapping it shows the version, the touchHLE release it is based on and the licences; "Licences" there lists the copyright notices and licences of everything the app contains, followed by the full Mozilla Public License 2.0 and GNU General Public License 3. See [releases.md](releases.md) for how versions are numbered.
 

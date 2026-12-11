@@ -138,6 +138,8 @@ Done in December 2026, apart from the iPad: 17.0.4, 20.0.0 and 21.0.4 are Playab
 
 Finished when a tapped link comes back to a running game, a server set once serves every build and can be overridden for one, scores can be read in the app and on the home screen without starting a game, and the unlock and Play Games research is written up under `dev-docs`.
 
+Done in December 2026. A link or web page a game opens goes to the device's browser, and touchHLE suspends the game with its sound paused until it comes back (checked on the Galaxy S22 with 12.0.0's YouTube button). The score server and name set in "Online" serve every build and a build's Options can override them (checked with two local servers); computers take a `*` line in `touchHLE_options.txt`. The library's "Scores" screen and the resizable "High scores" widget read the leaderboards without starting a game, using the existing requests, so neither server changed; the widget steps with ◀ and ▶, because launchers keep sideways swipes. The research is in [unlocks.md](unlocks.md) and [play-games.md](play-games.md).
+
 ## 11. What is still missing in the game
 
 Everything known to be missing in the playable builds that no earlier stage covers. Each item ends either working or written down as deliberately left out.

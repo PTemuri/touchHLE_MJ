@@ -18,7 +18,18 @@ Everything else the game sends still goes nowhere. The only network traffic is b
 
 **2. Point touchHLE at it.** In the Android app, tap "Online" on the library screen and enter the server's address, for example `http://192.168.1.20:8787` or `https://touchhle-mj-scores.example.workers.dev`, and the name to show for your scores. On a computer, pass `--score-server=ADDRESS --player-name=Ann`.
 
+One address and name serve every game. To give one build another server or name, set them in that build's Options in the Android app; they take the place of those in "Online" for that build only. On a computer, put a line for every app in `touchHLE_options.txt` next to `touchHLE_apps`, and give one app its own line after it:
+
+```
+*: --score-server=http://192.168.1.20:8787 --player-name=Ann
+com.getsetgames.megajump: --player-name=Ann2
+```
+
+The app's own line comes after the line for every app, and options given on the command line come last, so each can change what the one before set.
+
 **3. Play.** Scores are posted at the end of a round. Leave the address empty to play offline as before.
+
+**4. Look at the scores without playing.** On Android, "Scores" on the library screen lists the leaderboards of every build in the library, read from the server each one uses, and the "High scores" home screen widget shows them one at a time. Both use the same `GET /v1/boards` and `GET /v1/scores` requests as the games; see [android-app.md](android-app.md).
 
 The first time touchHLE talks to a server, the server gives that copy of touchHLE a player identity. It is kept in `touchHLE_scores.json` next to `touchHLE_apps`. Delete that file and you are a new player to the server.
 
