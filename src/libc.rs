@@ -12,6 +12,7 @@
 mod generic_char;
 
 pub mod arpa;
+pub mod blocks;
 pub mod clocale;
 pub mod crypto;
 pub mod ctype;
@@ -50,10 +51,16 @@ pub mod wchar;
 pub const DYLIB: crate::dyld::HostDylib = crate::dyld::HostDylib {
     path: "/usr/lib/libSystem.B.dylib",
     aliases: &["/usr/lib/libSystem.dylib"],
-    class_exports: &[],
-    constant_exports: &[ctype::CONSTANTS, stdio::CONSTANTS, mach::init::CONSTANTS],
+    class_exports: &[blocks::CLASSES],
+    constant_exports: &[
+        blocks::CONSTANTS,
+        ctype::CONSTANTS,
+        stdio::CONSTANTS,
+        mach::init::CONSTANTS,
+    ],
     function_exports: &[
         arpa::inet::FUNCTIONS,
+        blocks::FUNCTIONS,
         clocale::FUNCTIONS,
         ctype::FUNCTIONS,
         cxxabi::FUNCTIONS,
@@ -119,6 +126,7 @@ pub const DYLIB: crate::dyld::HostDylib = crate::dyld::HostDylib {
 /// Container for state of various child modules
 #[derive(Default)]
 pub struct State {
+    pub blocks: blocks::State,
     crypto: crypto::State,
     dirent: dirent::State,
     icu: icu::State,

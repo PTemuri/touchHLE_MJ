@@ -489,6 +489,10 @@ impl Dyld {
             } else if name == "___CFConstantStringClassReference" {
                 // See ns_string::register_constant_strings
                 nil.cast().cast_const()
+            } else if let Some(class) = crate::libc::blocks::class_for_symbol(name) {
+                objc.link_class(class, /* is_metaclass: */ false, mem)
+                    .cast()
+                    .cast_const()
             } else if let Some(&external_addr) = bins
                 .iter()
                 .flat_map(|other_bin| other_bin.exported_symbols.get(name))
@@ -565,6 +569,12 @@ impl Dyld {
                     mem.write(ptr_ptr, Ptr::from_bits(addr));
                     continue 'ptr_loop;
                 }
+            }
+
+            if let Some(class) = crate::libc::blocks::class_for_symbol(symbol) {
+                let class = objc.link_class(class, /* is_metaclass: */ false, mem);
+                mem.write(ptr_ptr, class.cast().cast_const());
+                continue;
             }
 
             if let Some((symbol, _)) = search_host_dylibs(|dylib| dylib.function_exports, symbol) {
