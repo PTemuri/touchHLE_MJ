@@ -6,6 +6,8 @@ The Android app opens on a library of the games you have added. This page descri
 
 **Add a game.** Tap "Add game" and choose one or more `.ipa` files from any folder or cloud drive the system file picker can reach. You can also open or share an `.ipa` from another app, such as a file manager, and choose touchHLE. The file is copied into touchHLE's own folder, so the original can be deleted afterwards. A file that is not an app touchHLE can read is refused, and so is an exact copy of a build that is already there.
 
+**Online scores.** "Online" takes the address of a score server and the name to show for your scores. They apply to every game. See [online.md](online.md).
+
 **Play.** Tap a game. Each build of a game is a separate entry, with its version under its name and the time it was last played.
 
 **The ⋮ menu** of an entry, also shown by a long press:

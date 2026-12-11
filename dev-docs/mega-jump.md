@@ -40,8 +40,8 @@ Remaining problems:
 
 ## Behaviour
 
-* The game runs as if the device were offline. HTTP requests fail with an error and socket connections stay pending, so no network traffic leaves the device.
-* OpenFeint, Facebook, Tapjoy, ShareKit, PlayHaven and Flurry are replaced by fake classes. Leaderboards, achievements, sharing and promotional screens do nothing.
+* The game runs as if the device were offline. HTTP requests fail with an error and socket connections stay pending, so no network traffic leaves the device. The one exception is the score server of [online.md](online.md), if you set one.
+* OpenFeint, Facebook, Tapjoy, ShareKit, PlayHaven and Flurry are replaced by fake classes. Achievements, sharing and promotional screens do nothing. Leaderboards do nothing either unless a score server is set.
 * 16.0.2 takes its list of worlds, stages and characters from the catalog of OpenFeint's store add-on (`OFXStore`). That add-on is real code in the app and is started when the game initialises OpenFeint. It reads the catalog from `ofx_offline_config.zip` inside the app bundle, so no network is involved. Price lookups through StoreKit fail as they do on an offline device, and nothing can be bought.
 * Each version of an app has its own sandbox directory, named after the bundle identifier and the version (`com.getsetgames.megajump_16.0.2`), so builds installed side by side keep separate saves. If a directory named after the bundle identifier alone exists from an earlier touchHLE, its documents and library are copied into the new directory the first time a version runs.
 * Keychain items are kept in `Library/Keychains/touchHLE_keychain.plist` inside the app's sandbox. OpenFeint stores the keys of its encrypted save files there.

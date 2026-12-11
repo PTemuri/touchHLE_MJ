@@ -55,12 +55,12 @@ Finished when a new user can install the app, add a game, change its options and
 * Start with leaderboards, one Mega Jump version first.
 * Map what each version talks to: OpenFeint (2.x to 16.x), Game Center (12.x and later), the game's own `megajump.net` endpoints.
 * Replace the faked OpenFeint and Game Kit score classes with host implementations that talk to a small score service.
-* Local server first. Basic protection: per-install key, signed submissions, server-side limits on score, rate and round duration.
+* Local server first. Basic protection: per-install key, signed submissions, server-side limits on score and rate.
 * Then compare free hosting options.
 * Before any public hosting, write down what is stored (names, scores, install keys), for how long, and how a player removes it.
 * The game's original network requests stay off; only the replacement service is reachable.
 
-Finished when two devices on the same network see each other's scores in the game's own leaderboard screen.
+Finished when two devices on the same network see each other's scores in the game's own leaderboard screen. See [online.md](online.md).
 
 ## 5. Performance and sanitizing
 
@@ -85,6 +85,7 @@ Finished when every dependency is current or has a written reason not to be, and
 
 * Send an `.ipa` from one device to another through the system share sheet.
 * Whatever the first interface round left open.
+* A public score server: TLS in touchHLE's client, the server moved to one of the hosts compared in [online.md](online.md), and "forget me" in the interface.
 
 ## 8. Release
 
