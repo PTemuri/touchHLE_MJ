@@ -8,6 +8,7 @@
 use super::ui_graphics::UIGraphicsGetCurrentContext;
 use crate::font::{Font, TextAlignment, WrapMode};
 use crate::frameworks::core_graphics::cg_bitmap_context::CGBitmapContextDrawer;
+use crate::frameworks::core_graphics::cg_paint::{self, Coverage};
 use crate::frameworks::core_graphics::{CGFloat, CGPoint, CGRect, CGSize};
 use crate::frameworks::foundation::ns_string::{from_rust_string, to_rust_string};
 use crate::frameworks::foundation::NSInteger;
@@ -21,13 +22,64 @@ pub(super) struct State {
     fonts: HashMap<FontKind, Font>,
     sans_regular_ja: Option<Font>,
     sans_bold_ja: Option<Font>,
+    /// The app's own fonts that have been asked for, by the name asked for
+    /// and the file name, with the index of each in `app_fonts`. `None` for
+    /// names that are not one of them.
+    app_font_names: HashMap<String, Option<usize>>,
+    app_fonts: Vec<Font>,
 }
 impl State {
     fn get_font_by_kind(&mut self, font_kind: FontKind) -> &Font {
+        if let FontKind::App(index) = font_kind {
+            return &self.app_fonts[index];
+        }
         self.fonts
             .entry(font_kind)
             .or_insert_with(|| load_font(font_kind))
     }
+}
+
+/// One of the app's own font files, found by its file name or by one of the
+/// names in the font, among the files of the app bundle that `UIAppFonts`
+/// lists and the one so named.
+fn app_font(env: &mut Environment, name: &str) -> Option<FontKind> {
+    if let Some(&known) = env.framework_state.uikit.ui_font.app_font_names.get(name) {
+        return known.map(FontKind::App);
+    }
+    let bundle_path = env.bundle.bundle_path().to_owned();
+    let mut files: Vec<String> = env
+        .bundle
+        .app_fonts()
+        .iter()
+        .map(|file| file.to_string())
+        .collect();
+    if !files.iter().any(|file| file == name) {
+        files.insert(0, name.to_string());
+    }
+    let mut found = None;
+    for file in files {
+        let Ok(bytes) = env.fs.read(bundle_path.join(&file)) else {
+            continue;
+        };
+        let Some(font) = Font::from_app_file(bytes) else {
+            continue;
+        };
+        if file == name || font.names().iter().any(|font_name| font_name == name) {
+            let state = &mut env.framework_state.uikit.ui_font;
+            state.app_fonts.push(font);
+            found = Some(state.app_fonts.len() - 1);
+            break;
+        }
+    }
+    if found.is_some() {
+        log!("Using the app's own font file for font {}.", name);
+    }
+    env.framework_state
+        .uikit
+        .ui_font
+        .app_font_names
+        .insert(name.to_string(), found);
+    found.map(FontKind::App)
 }
 
 fn load_font(font_kind: FontKind) -> Font {
@@ -44,6 +96,7 @@ fn load_font(font_kind: FontKind) -> Font {
         FontKind::SerifBold => Font::serif_bold(),
         FontKind::SerifBoldItalic => Font::serif_bold_italic(),
         FontKind::SerifItalic => Font::serif_italic(),
+        FontKind::App(_) => unreachable!(),
     }
 }
 
@@ -65,6 +118,8 @@ enum FontKind {
     SerifBold,
     SerifBoldItalic,
     SerifItalic,
+    /// An index into the app's fonts in [State].
+    App(usize),
 }
 
 struct UIFontHostObject {
@@ -148,11 +203,14 @@ pub const CLASSES: ClassExports = objc_classes! {
 + (id)fontWithName:(id)fontName // NSString*
             size:(CGFloat)fontSize {
     let font_name = to_rust_string(env, fontName).to_string();
-    let host_object = UIFontHostObject {
-        kind: get_equivalent_font(&font_name).unwrap_or_else(|| {
+    let kind = get_equivalent_font(&font_name)
+        .or_else(|| app_font(env, &font_name))
+        .unwrap_or_else(|| {
             log!("No replacement found for font {}. Using system font instead.", font_name);
             FontKind::SansRegular
-        }),
+        });
+    let host_object = UIFontHostObject {
+        kind,
         size: fontSize,
         name: font_name,
     };
@@ -239,7 +297,7 @@ fn get_font<'a>(state: &'a mut State, kind: FontKind, text: &str) -> &'a Font {
            (0x3400..=0x4DBF).contains(&c) { // more kanji
             match kind {
                 // CJK has no italic equivalent
-                FontKind::MonoRegular | FontKind::MonoItalic | FontKind::SansRegular | FontKind::SansItalic | FontKind::SerifRegular | FontKind::SerifItalic => {
+                FontKind::MonoRegular | FontKind::MonoItalic | FontKind::SansRegular | FontKind::SansItalic | FontKind::SerifRegular | FontKind::SerifItalic | FontKind::App(_) => {
                     if state.sans_regular_ja.is_none() {
                         state.sans_regular_ja = Some(Font::sans_regular_ja());
                     }
@@ -311,6 +369,58 @@ pub fn draw_font_glyph(
     if !drawer.fills_text() {
         return;
     }
+    let mut pixels = Vec::new();
+    glyph_pixels(drawer, raster_glyph, clip_x, clip_y, |coords, coverage| {
+        pixels.push((coords, coverage))
+    });
+    for (coords, coverage) in pixels {
+        let (r, g, b, a) = fill_color;
+        let (r, g, b, a) = (r * coverage, g * coverage, b * coverage, a * coverage);
+        drawer.put_pixel(coords, (r, g, b, a), /* blend: */ true);
+    }
+}
+
+/// Whether text drawn now needs [draw_text_shape]: it is stroked or casts a
+/// shadow.
+fn text_needs_shape(drawer: &CGBitmapContextDrawer) -> bool {
+    drawer.strokes_text() || drawer.shadow().is_some()
+}
+
+/// Add a glyph to the shape of a piece of text.
+fn add_glyph_to_shape(
+    drawer: &CGBitmapContextDrawer,
+    raster_glyph: crate::font::RasterGlyph,
+    clip_x: Option<Range<f32>>,
+    clip_y: Option<Range<f32>>,
+    shape: &mut Coverage,
+) {
+    glyph_pixels(drawer, raster_glyph, clip_x, clip_y, |(x, y), coverage| {
+        shape.add(x, y, coverage)
+    });
+}
+
+/// Paint text whose glyphs were added to `shape`: its shadow, its fill and
+/// the stroke of its outline, as the drawing mode says.
+fn draw_text_shape(drawer: &mut CGBitmapContextDrawer, shape: &Coverage) {
+    let outline = drawer
+        .strokes_text()
+        .then(|| cg_paint::outline(shape, drawer.device_line_width()));
+    let fill = drawer.fills_text().then(|| (shape, drawer.fill_color()));
+    let stroke = outline
+        .as_ref()
+        .map(|outline| (outline, drawer.stroke_color()));
+    let shadow = drawer.shadow();
+    cg_paint::paint(drawer, fill, stroke, shadow);
+}
+
+/// The pixels a glyph covers, with how much it covers each.
+fn glyph_pixels(
+    drawer: &CGBitmapContextDrawer,
+    raster_glyph: crate::font::RasterGlyph,
+    clip_x: Option<Range<f32>>,
+    clip_y: Option<Range<f32>>,
+    mut each: impl FnMut((i32, i32), f32),
+) {
     let mut glyph_rect = {
         let (x, y) = raster_glyph.origin();
         let (width, height) = raster_glyph.dimensions();
@@ -351,9 +461,7 @@ pub fn draw_font_glyph(
             (tex_x * glyph_rect.size.width - 0.5).round() as i32,
             (tex_y * glyph_rect.size.height - 0.5).round() as i32,
         ));
-        let (r, g, b, a) = fill_color;
-        let (r, g, b, a) = (r * coverage, g * coverage, b * coverage, a * coverage);
-        drawer.put_pixel((x, y), (r, g, b, a), /* blend: */ true);
+        each((x, y), coverage);
     }
 }
 
@@ -383,6 +491,22 @@ pub fn draw_at_point(
 
     let mut drawer = CGBitmapContextDrawer::new(&env.objc, &mut env.mem, context);
     let fill_color = drawer.rgb_fill_color();
+
+    if text_needs_shape(&drawer) {
+        let mut shape = Coverage::new(drawer.width() as usize, drawer.height() as usize);
+        font.draw(
+            host_object.size,
+            text,
+            (point.x, point.y),
+            width_and_line_break_mode,
+            TextAlignment::Left,
+            |raster_glyph| {
+                add_glyph_to_shape(&drawer, raster_glyph, clip_x.clone(), None, &mut shape)
+            },
+        );
+        draw_text_shape(&mut drawer, &shape);
+        return CGSize { width, height };
+    }
 
     font.draw(
         host_object.size,
@@ -435,11 +559,37 @@ pub fn draw_in_rect(
         _ => unimplemented!(),
     };
 
+    let clip_x = rect.origin.x..(rect.origin.x + rect.size.width);
+    let clip_y = rect.origin.y..(rect.origin.y + rect.size.height);
+    let wrap = Some((rect.size.width, convert_line_break_mode(line_break_mode)));
+    let origin = (rect.origin.x + origin_x_offset, rect.origin.y);
+    if text_needs_shape(&drawer) {
+        let mut shape = Coverage::new(drawer.width() as usize, drawer.height() as usize);
+        font.draw(
+            host_object.size,
+            text,
+            origin,
+            wrap,
+            alignment,
+            |raster_glyph| {
+                add_glyph_to_shape(
+                    &drawer,
+                    raster_glyph,
+                    Some(clip_x.clone()),
+                    Some(clip_y.clone()),
+                    &mut shape,
+                )
+            },
+        );
+        draw_text_shape(&mut drawer, &shape);
+        return text_size;
+    }
+
     font.draw(
         host_object.size,
         text,
-        (rect.origin.x + origin_x_offset, rect.origin.y),
-        Some((rect.size.width, convert_line_break_mode(line_break_mode))),
+        origin,
+        wrap,
         alignment,
         |raster_glyph| {
             draw_font_glyph(

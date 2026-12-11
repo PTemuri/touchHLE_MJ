@@ -101,6 +101,32 @@ impl Font {
         }
     }
 
+    /// A font file of the app's, or `None` if it cannot be read.
+    pub fn from_app_file(bytes: Vec<u8>) -> Option<Font> {
+        rusttype::Font::try_from_vec(bytes).map(|font| Font {
+            font,
+            scale_factor: 1.0,
+        })
+    }
+
+    /// The names the font goes by: its PostScript, full and family names.
+    pub fn names(&self) -> Vec<String> {
+        use owned_ttf_parser::name_id;
+        self.as_face_ref()
+            .names()
+            .into_iter()
+            .filter(|name| {
+                [
+                    name_id::POST_SCRIPT_NAME,
+                    name_id::FULL_NAME,
+                    name_id::FAMILY,
+                ]
+                .contains(&name.name_id)
+            })
+            .filter_map(|name| name.to_string())
+            .collect()
+    }
+
     pub fn from_vec(bytes: Vec<u8>) -> Font {
         let Some(font) = rusttype::Font::try_from_vec(bytes) else {
             panic!("Couldn't parse font bytes.");

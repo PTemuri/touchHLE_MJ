@@ -345,6 +345,15 @@ impl Bundle {
             })
     }
 
+    /// The font files the app lists for iOS to load (`UIAppFonts`).
+    pub fn app_fonts(&self) -> Vec<&str> {
+        self.plist
+            .get("UIAppFonts")
+            .and_then(Value::as_array)
+            .map(|fonts| fonts.iter().filter_map(Value::as_string).collect())
+            .unwrap_or_default()
+    }
+
     pub fn device_family_array(&self) -> Vec<DeviceFamily> {
         self.plist
             .get("UIDeviceFamily")
