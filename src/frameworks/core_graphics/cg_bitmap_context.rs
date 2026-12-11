@@ -20,6 +20,7 @@ use super::cg_image::{
     kCGImageAlphaPremultipliedFirst, kCGImageAlphaPremultipliedLast, kCGImageByteOrder32Big,
     kCGImageByteOrderDefault, CGBitmapInfo, CGImageAlphaInfo, CGImageRef,
 };
+use super::cg_paint::{Coverage, Shadow};
 use super::{CGFloat, CGPoint, CGRect};
 use crate::dyld::{export_c_func, FunctionExports};
 use crate::image::{gamma_decode, gamma_encode, Image};
@@ -95,6 +96,10 @@ pub fn CGBitmapContextCreate(
         state_stack: Vec::new(),
         clip: None,
         text_drawing_mode: kCGTextFill,
+        rgb_stroke_color: (0.0, 0.0, 0.0, 1.0),
+        line_width: 1.0,
+        shadow: None,
+        path: Default::default(),
     };
     let isa = env
         .objc
@@ -442,6 +447,9 @@ pub struct CGBitmapContextDrawer<'a> {
     transform: CGAffineTransform,
     clip: Option<Rc<ClipMask>>,
     text_drawing_mode: CGTextDrawingMode,
+    rgb_stroke_color: (CGFloat, CGFloat, CGFloat, CGFloat),
+    line_width: CGFloat,
+    shadow: Option<Shadow>,
     pixels: &'a mut [u8],
 }
 impl CGBitmapContextDrawer<'_> {
@@ -457,6 +465,9 @@ impl CGBitmapContextDrawer<'_> {
             blend_mode,
             ref clip,
             text_drawing_mode,
+            rgb_stroke_color,
+            line_width,
+            shadow,
             ..
         } = objc.borrow(context);
         let clip = clip.clone();
@@ -470,8 +481,32 @@ impl CGBitmapContextDrawer<'_> {
             transform,
             clip,
             text_drawing_mode,
+            rgb_stroke_color,
+            line_width,
+            shadow,
             pixels,
         }
+    }
+
+    /// Whether text drawn now is stroked.
+    pub fn strokes_text(&self) -> bool {
+        matches!(self.text_drawing_mode, 1 | 2 | 5 | 6)
+    }
+    /// The current stroke color, as it was set.
+    pub fn stroke_color(&self) -> (CGFloat, CGFloat, CGFloat, CGFloat) {
+        self.rgb_stroke_color
+    }
+    /// The current fill color, as it was set.
+    pub fn fill_color(&self) -> (CGFloat, CGFloat, CGFloat, CGFloat) {
+        self.rgb_fill_color
+    }
+    /// The width of lines in the pixels of the bitmap.
+    pub fn device_line_width(&self) -> CGFloat {
+        let t = self.transform;
+        self.line_width * (t.a * t.d - t.b * t.c).abs().sqrt()
+    }
+    pub fn shadow(&self) -> Option<Shadow> {
+        self.shadow
     }
 
     /// Whether text drawn now is filled.
@@ -488,18 +523,24 @@ impl CGBitmapContextDrawer<'_> {
     /// Get the current fill color. The returned color is linear RGB, not sRGB.
     /// It has premultiplied alpha if the context does.
     pub fn rgb_fill_color(&self) -> (CGFloat, CGFloat, CGFloat, CGFloat) {
+        self.linear_color(self.rgb_fill_color)
+    }
+    /// A color as the context was given it, made linear RGB and
+    /// premultiplied if the context is.
+    pub fn linear_color(
+        &self,
+        color: (CGFloat, CGFloat, CGFloat, CGFloat),
+    ) -> (CGFloat, CGFloat, CGFloat, CGFloat) {
         let multiply_by = match self.bitmap_info.alpha_info {
-            kCGImageAlphaPremultipliedLast | kCGImageAlphaPremultipliedFirst => {
-                self.rgb_fill_color.3
-            }
+            kCGImageAlphaPremultipliedLast | kCGImageAlphaPremultipliedFirst => color.3,
             _ => 1.0,
         };
         // Multiplying before decoding matches the Simulator's output.
         (
-            gamma_decode(self.rgb_fill_color.0 * multiply_by),
-            gamma_decode(self.rgb_fill_color.1 * multiply_by),
-            gamma_decode(self.rgb_fill_color.2 * multiply_by),
-            self.rgb_fill_color.3, // alpha is always linear
+            gamma_decode(color.0 * multiply_by),
+            gamma_decode(color.1 * multiply_by),
+            gamma_decode(color.2 * multiply_by),
+            color.3, // alpha is always linear
         )
     }
     /// Set the pixel at `coords` to `color`. `color` must be linear RGB, not
@@ -616,6 +657,9 @@ fn test_iter_transformed_pixels() {
             transform,
             clip: None,
             text_drawing_mode: kCGTextFill,
+            rgb_stroke_color: (0.0, 0.0, 0.0, 1.0),
+            line_width: 1.0,
+            shadow: None,
             pixels: &mut [],
         }
     }
@@ -712,8 +756,38 @@ pub(super) fn clip(
         Some(Rc::new(ClipMask { coverage: mask }));
 }
 
+/// Narrow the clipping area to a shape.
+pub(super) fn clip_to_coverage(env: &mut Environment, context: CGContextRef, coverage: &Coverage) {
+    let drawer = CGBitmapContextDrawer::new(&env.objc, &mut env.mem, context);
+    let width = drawer.width() as usize;
+    let height = drawer.height() as usize;
+    let mut mask = vec![0u8; width * height];
+    for y in 0..height {
+        for x in 0..width {
+            let index = y * width + x;
+            let previous = drawer
+                .clip
+                .as_ref()
+                .map_or(255.0, |clip| clip.coverage[index] as f32);
+            mask[index] = (previous * coverage.get(x, y)).round() as u8;
+        }
+    }
+    env.objc.borrow_mut::<CGContextHostObject>(context).clip =
+        Some(Rc::new(ClipMask { coverage: mask }));
+}
+
 pub(super) fn fill_rect(env: &mut Environment, context: CGContextRef, rect: CGRect, clear: bool) {
     let mut drawer = CGBitmapContextDrawer::new(&env.objc, &mut env.mem, context);
+    if let (false, Some(shadow)) = (clear, drawer.shadow()) {
+        let transform = drawer.transform;
+        let mut path = super::cg_path::Path::default();
+        path.add_rect(rect, &transform);
+        let mut coverage = Coverage::new(drawer.width() as usize, drawer.height() as usize);
+        coverage.fill_polygons(&path.polygons(), false);
+        let color = drawer.fill_color();
+        super::cg_paint::paint(&mut drawer, Some((&coverage, color)), None, Some(shadow));
+        return;
+    }
     let color = if clear {
         (0.0, 0.0, 0.0, 0.0)
     } else {

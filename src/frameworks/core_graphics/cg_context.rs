@@ -16,6 +16,8 @@ use super::cg_color_space::{
 use super::cg_font::{CGFontHostObject, CGFontRef, CGFontRelease, CGFontRetain, CGGlyph};
 use super::cg_geometry::CGPointZero;
 use super::cg_image::{self, CGImageRef};
+use super::cg_paint::{self, Coverage, Shadow};
+use super::cg_path::{CGPathRef, Path};
 use super::{cg_bitmap_context, cg_color, CGFloat, CGPoint, CGRect, CGSize};
 use crate::dyld::{export_c_func, FunctionExports};
 use crate::frameworks::core_foundation::{CFRelease, CFRetain, CFTypeRef};
@@ -76,6 +78,9 @@ type ContextState = (
     CGFloat,                              // font size
     CGBlendMode,                          // blend mode
     Option<Rc<ClipMask>>,                 // clip
+    (CGFloat, CGFloat, CGFloat, CGFloat), // RGB stroke color
+    CGFloat,                              // line width
+    Option<Shadow>,                       // shadow
 );
 
 /// The clipping area, one coverage value per pixel of the bitmap: 0 is outside
@@ -97,6 +102,12 @@ pub(super) struct CGContextHostObject {
     pub(super) state_stack: Vec<ContextState>,
     pub(super) clip: Option<Rc<ClipMask>>,
     pub(super) text_drawing_mode: CGTextDrawingMode,
+    pub(super) rgb_stroke_color: (CGFloat, CGFloat, CGFloat, CGFloat),
+    /// In user space.
+    pub(super) line_width: CGFloat,
+    pub(super) shadow: Option<Shadow>,
+    /// The current path, in the pixels of the bitmap.
+    pub(super) path: Path,
 }
 impl HostObject for CGContextHostObject {}
 
@@ -167,50 +178,40 @@ fn CGContextSetGrayFillColor(
 }
 
 fn CGContextSetGrayStrokeColor(
-    _env: &mut Environment,
+    env: &mut Environment,
     context: CGContextRef,
     gray: CGFloat,
     alpha: CGFloat,
 ) {
-    log!(
-        "TODO: CGContextSetGrayStrokeColor({:?}, {}, {})",
-        context,
-        gray,
-        alpha,
-    );
+    CGContextSetRGBStrokeColor(env, context, gray, gray, gray, alpha);
 }
 fn CGContextSetRGBStrokeColor(
-    _env: &mut Environment,
+    env: &mut Environment,
     context: CGContextRef,
     r: CGFloat,
     g: CGFloat,
     b: CGFloat,
     a: CGFloat,
 ) {
-    log!(
-        "TODO: CGContextSetRGBStrokeColor({:?}, {}, {}, {}, {})",
-        context,
-        r,
-        g,
-        b,
-        a
-    );
+    env.objc
+        .borrow_mut::<CGContextHostObject>(context)
+        .rgb_stroke_color = (r, g, b, a);
 }
-
+/// The offset and blur are in the pixels of the bitmap, as Core Graphics
+/// takes them, whatever the current transform.
 fn CGContextSetShadowWithColor(
-    _env: &mut Environment,
+    env: &mut Environment,
     context: CGContextRef,
     offset: CGSize,
     blur: CGFloat,
     color: CGColorRef,
 ) {
-    log!(
-        "TODO: CGContextSetShadowWithColor({:?}, {}, {}, {:?})",
-        context,
+    let shadow = (!color.is_null()).then(|| Shadow {
         offset,
         blur,
-        color
-    );
+        color: cg_color::to_rgba(&env.objc, color),
+    });
+    env.objc.borrow_mut::<CGContextHostObject>(context).shadow = shadow;
 }
 
 pub fn CGContextFillRect(env: &mut Environment, context: CGContextRef, rect: CGRect) {
@@ -315,6 +316,9 @@ fn CGContextSaveGState(env: &mut Environment, context: CGContextRef) {
         host_obj.font_size,
         host_obj.blend_mode,
         host_obj.clip.clone(),
+        host_obj.rgb_stroke_color,
+        host_obj.line_width,
+        host_obj.shadow,
     ));
     CGFontRetain(env, env.objc.borrow::<CGContextHostObject>(context).font);
 }
@@ -334,6 +338,9 @@ fn CGContextRestoreGState(env: &mut Environment, context: CGContextRef) {
     host_obj.font_size = state.3;
     host_obj.blend_mode = state.4;
     host_obj.clip = state.5;
+    host_obj.rgb_stroke_color = state.6;
+    host_obj.line_width = state.7;
+    host_obj.shadow = state.8;
 }
 
 fn CGContextSetInterpolationQuality(
@@ -549,23 +556,21 @@ fn CGContextShowGlyphsAtPositions(
 
 /// Path drawing, strokes, shadows and transparency layers draw nothing yet.
 fn CGContextSetStrokeColorWithColor(
-    _env: &mut Environment,
+    env: &mut Environment,
     context: CGContextRef,
     color: CGColorRef,
 ) {
-    let _ = color;
-    let _ = context;
-    log_once!("TODO: CGContextSetStrokeColorWithColor draws nothing");
+    let (r, g, b, a) = cg_color::to_rgba(&env.objc, color);
+    CGContextSetRGBStrokeColor(env, context, r, g, b, a);
 }
 
 fn CGContextSetStrokeColor(
-    _env: &mut Environment,
+    env: &mut Environment,
     context: CGContextRef,
     components: ConstPtr<CGFloat>,
 ) {
-    let _ = components;
-    let _ = context;
-    log_once!("TODO: CGContextSetStrokeColor draws nothing");
+    let [r, g, b, a] = [0, 1, 2, 3].map(|i| env.mem.read(components + i));
+    CGContextSetRGBStrokeColor(env, context, r, g, b, a);
 }
 
 fn CGContextSetStrokeColorSpace(
@@ -578,50 +583,47 @@ fn CGContextSetStrokeColorSpace(
     log_once!("TODO: CGContextSetStrokeColorSpace draws nothing");
 }
 
-fn CGContextSetLineWidth(_env: &mut Environment, context: CGContextRef, width: CGFloat) {
-    let _ = width;
-    let _ = context;
-    log_once!("TODO: CGContextSetLineWidth draws nothing");
+fn CGContextSetLineWidth(env: &mut Environment, context: CGContextRef, width: CGFloat) {
+    env.objc
+        .borrow_mut::<CGContextHostObject>(context)
+        .line_width = width;
 }
 
-fn CGContextBeginPath(_env: &mut Environment, context: CGContextRef) {
-    let _ = context;
-    log_once!("TODO: CGContextBeginPath draws nothing");
+fn path_mut(env: &mut Environment, context: CGContextRef) -> (&mut Path, CGAffineTransform) {
+    let host_object = env.objc.borrow_mut::<CGContextHostObject>(context);
+    (&mut host_object.path, host_object.transform)
 }
 
-fn CGContextClosePath(_env: &mut Environment, context: CGContextRef) {
-    let _ = context;
-    log_once!("TODO: CGContextClosePath draws nothing");
+fn CGContextBeginPath(env: &mut Environment, context: CGContextRef) {
+    *path_mut(env, context).0 = Path::default();
 }
 
-fn CGContextMoveToPoint(_env: &mut Environment, context: CGContextRef, x: CGFloat, y: CGFloat) {
-    let _ = x;
-    let _ = y;
-    let _ = context;
-    log_once!("TODO: CGContextMoveToPoint draws nothing");
+fn CGContextClosePath(env: &mut Environment, context: CGContextRef) {
+    path_mut(env, context).0.close();
 }
 
-fn CGContextAddLineToPoint(_env: &mut Environment, context: CGContextRef, x: CGFloat, y: CGFloat) {
-    let _ = x;
-    let _ = y;
-    let _ = context;
-    log_once!("TODO: CGContextAddLineToPoint draws nothing");
+fn CGContextMoveToPoint(env: &mut Environment, context: CGContextRef, x: CGFloat, y: CGFloat) {
+    let (path, transform) = path_mut(env, context);
+    path.move_to(transform.apply_to_point(CGPoint { x, y }));
 }
 
-fn CGContextAddRect(_env: &mut Environment, context: CGContextRef, rect: CGRect) {
-    let _ = rect;
-    let _ = context;
-    log_once!("TODO: CGContextAddRect draws nothing");
+fn CGContextAddLineToPoint(env: &mut Environment, context: CGContextRef, x: CGFloat, y: CGFloat) {
+    let (path, transform) = path_mut(env, context);
+    path.line_to(transform.apply_to_point(CGPoint { x, y }));
 }
 
-fn CGContextAddEllipseInRect(_env: &mut Environment, context: CGContextRef, rect: CGRect) {
-    let _ = rect;
-    let _ = context;
-    log_once!("TODO: CGContextAddEllipseInRect draws nothing");
+fn CGContextAddRect(env: &mut Environment, context: CGContextRef, rect: CGRect) {
+    let (path, transform) = path_mut(env, context);
+    path.add_rect(rect, &transform);
+}
+
+fn CGContextAddEllipseInRect(env: &mut Environment, context: CGContextRef, rect: CGRect) {
+    let (path, transform) = path_mut(env, context);
+    path.add_ellipse(rect, &transform);
 }
 
 fn CGContextAddArc(
-    _env: &mut Environment,
+    env: &mut Environment,
     context: CGContextRef,
     x: CGFloat,
     y: CGFloat,
@@ -630,18 +632,19 @@ fn CGContextAddArc(
     end: CGFloat,
     clockwise: i32,
 ) {
-    let _ = x;
-    let _ = y;
-    let _ = radius;
-    let _ = start;
-    let _ = end;
-    let _ = clockwise;
-    let _ = context;
-    log_once!("TODO: CGContextAddArc draws nothing");
+    let (path, transform) = path_mut(env, context);
+    path.add_arc(
+        CGPoint { x, y },
+        radius,
+        start,
+        end,
+        clockwise != 0,
+        &transform,
+    );
 }
 
 fn CGContextAddArcToPoint(
-    _env: &mut Environment,
+    env: &mut Environment,
     context: CGContextRef,
     x1: CGFloat,
     y1: CGFloat,
@@ -649,76 +652,203 @@ fn CGContextAddArcToPoint(
     y2: CGFloat,
     radius: CGFloat,
 ) {
-    let _ = x1;
-    let _ = y1;
-    let _ = x2;
-    let _ = y2;
-    let _ = radius;
-    let _ = context;
-    log_once!("TODO: CGContextAddArcToPoint draws nothing");
+    let (path, transform) = path_mut(env, context);
+    path.add_arc_to_point(
+        CGPoint { x: x1, y: y1 },
+        CGPoint { x: x2, y: y2 },
+        radius,
+        &transform,
+    );
 }
 
-fn CGContextAddPath(_env: &mut Environment, context: CGContextRef, path: ConstVoidPtr) {
-    let _ = path;
-    let _ = context;
-    log_once!("TODO: CGContextAddPath draws nothing");
+fn CGContextAddCurveToPoint(
+    env: &mut Environment,
+    context: CGContextRef,
+    cp1x: CGFloat,
+    cp1y: CGFloat,
+    cp2x: CGFloat,
+    cp2y: CGFloat,
+    x: CGFloat,
+    y: CGFloat,
+) {
+    let (path, transform) = path_mut(env, context);
+    path.add_curve(
+        CGPoint { x: cp1x, y: cp1y },
+        CGPoint { x: cp2x, y: cp2y },
+        CGPoint { x, y },
+        &transform,
+    );
 }
 
-fn CGContextStrokePath(_env: &mut Environment, context: CGContextRef) {
-    let _ = context;
-    log_once!("TODO: CGContextStrokePath draws nothing");
+fn CGContextAddQuadCurveToPoint(
+    env: &mut Environment,
+    context: CGContextRef,
+    cpx: CGFloat,
+    cpy: CGFloat,
+    x: CGFloat,
+    y: CGFloat,
+) {
+    let (path, transform) = path_mut(env, context);
+    path.add_quad_curve(CGPoint { x: cpx, y: cpy }, CGPoint { x, y }, &transform);
 }
 
-fn CGContextFillPath(_env: &mut Environment, context: CGContextRef) {
-    let _ = context;
-    log_once!("TODO: CGContextFillPath draws nothing");
+fn CGContextAddPath(env: &mut Environment, context: CGContextRef, path: CGPathRef) {
+    let added = super::cg_path::user_path(env, path);
+    let (current, transform) = path_mut(env, context);
+    current.append(&added, &transform);
 }
 
-fn CGContextDrawPath(_env: &mut Environment, context: CGContextRef, mode: i32) {
-    let _ = mode;
-    let _ = context;
-    log_once!("TODO: CGContextDrawPath draws nothing");
+const kCGPathFill: i32 = 0;
+const kCGPathEOFill: i32 = 1;
+const kCGPathStroke: i32 = 2;
+const kCGPathFillStroke: i32 = 3;
+const kCGPathEOFillStroke: i32 = 4;
+
+/// The width of lines in the pixels of the bitmap.
+fn device_line_width(env: &mut Environment, context: CGContextRef) -> CGFloat {
+    let host_object = env.objc.borrow::<CGContextHostObject>(context);
+    let t = host_object.transform;
+    host_object.line_width * (t.a * t.d - t.b * t.c).abs().sqrt()
 }
 
-fn CGContextClip(_env: &mut Environment, context: CGContextRef) {
-    let _ = context;
-    log_once!("TODO: CGContextClip draws nothing");
+/// Paint the current path, or `path` in the pixels of the bitmap, then forget
+/// the current path.
+fn draw_path(
+    env: &mut Environment,
+    context: CGContextRef,
+    path: Option<Path>,
+    fill: Option<bool>,
+    stroke: bool,
+) {
+    let path = path.unwrap_or_else(|| std::mem::take(path_mut(env, context).0));
+    let line_width = device_line_width(env, context);
+    let host_object = env.objc.borrow::<CGContextHostObject>(context);
+    let (fill_color, stroke_color, shadow) = (
+        host_object.rgb_fill_color,
+        host_object.rgb_stroke_color,
+        host_object.shadow,
+    );
+    let mut drawer = CGBitmapContextDrawer::new(&env.objc, &mut env.mem, context);
+    let (width, height) = (drawer.width() as usize, drawer.height() as usize);
+    let filled = fill.map(|even_odd| {
+        let mut coverage = Coverage::new(width, height);
+        coverage.fill_polygons(&path.polygons(), even_odd);
+        coverage
+    });
+    let stroked = stroke.then(|| {
+        let mut coverage = Coverage::new(width, height);
+        coverage.stroke_polylines(&path.polylines(), line_width);
+        coverage
+    });
+    cg_paint::paint(
+        &mut drawer,
+        filled.as_ref().map(|coverage| (coverage, fill_color)),
+        stroked.as_ref().map(|coverage| (coverage, stroke_color)),
+        shadow,
+    );
+}
+
+fn CGContextStrokePath(env: &mut Environment, context: CGContextRef) {
+    draw_path(env, context, None, None, true);
+}
+
+fn CGContextFillPath(env: &mut Environment, context: CGContextRef) {
+    draw_path(env, context, None, Some(false), false);
+}
+
+fn CGContextEOFillPath(env: &mut Environment, context: CGContextRef) {
+    draw_path(env, context, None, Some(true), false);
+}
+
+fn CGContextDrawPath(env: &mut Environment, context: CGContextRef, mode: i32) {
+    let (fill, stroke) = match mode {
+        kCGPathFill => (Some(false), false),
+        kCGPathEOFill => (Some(true), false),
+        kCGPathStroke => (None, true),
+        kCGPathFillStroke => (Some(false), true),
+        kCGPathEOFillStroke => (Some(true), true),
+        _ => (None, false),
+    };
+    draw_path(env, context, None, fill, stroke);
+}
+
+fn CGContextClip(env: &mut Environment, context: CGContextRef) {
+    let path = std::mem::take(path_mut(env, context).0);
+    let drawer = CGBitmapContextDrawer::new(&env.objc, &mut env.mem, context);
+    let mut coverage = Coverage::new(drawer.width() as usize, drawer.height() as usize);
+    coverage.fill_polygons(&path.polygons(), false);
+    cg_bitmap_context::clip_to_coverage(env, context, &coverage);
 }
 
 fn CGContextStrokeLineSegments(
-    _env: &mut Environment,
+    env: &mut Environment,
     context: CGContextRef,
     points: ConstPtr<CGPoint>,
     count: GuestUSize,
 ) {
-    let _ = points;
-    let _ = count;
-    let _ = context;
-    log_once!("TODO: CGContextStrokeLineSegments draws nothing");
+    let transform = env.objc.borrow::<CGContextHostObject>(context).transform;
+    let mut path = Path::default();
+    for pair in 0..count / 2 {
+        let start: CGPoint = env.mem.read(points + 2 * pair);
+        let end: CGPoint = env.mem.read(points + 2 * pair + 1);
+        path.move_to(transform.apply_to_point(start));
+        path.line_to(transform.apply_to_point(end));
+    }
+    draw_path(env, context, Some(path), None, true);
 }
 
-fn CGContextStrokeEllipseInRect(_env: &mut Environment, context: CGContextRef, rect: CGRect) {
-    let _ = rect;
-    let _ = context;
-    log_once!("TODO: CGContextStrokeEllipseInRect draws nothing");
+fn rect_path(env: &mut Environment, context: CGContextRef, rect: CGRect, ellipse: bool) -> Path {
+    let transform = env.objc.borrow::<CGContextHostObject>(context).transform;
+    let mut path = Path::default();
+    if ellipse {
+        path.add_ellipse(rect, &transform);
+    } else {
+        path.add_rect(rect, &transform);
+    }
+    path
 }
 
-fn CGContextFillEllipseInRect(_env: &mut Environment, context: CGContextRef, rect: CGRect) {
-    let _ = rect;
-    let _ = context;
-    log_once!("TODO: CGContextFillEllipseInRect draws nothing");
+fn CGContextStrokeEllipseInRect(env: &mut Environment, context: CGContextRef, rect: CGRect) {
+    let path = rect_path(env, context, rect, true);
+    draw_path(env, context, Some(path), None, true);
 }
 
-fn CGContextSetShadow(
-    _env: &mut Environment,
+fn CGContextFillEllipseInRect(env: &mut Environment, context: CGContextRef, rect: CGRect) {
+    let path = rect_path(env, context, rect, true);
+    draw_path(env, context, Some(path), Some(false), false);
+}
+
+fn CGContextStrokeRect(env: &mut Environment, context: CGContextRef, rect: CGRect) {
+    let path = rect_path(env, context, rect, false);
+    draw_path(env, context, Some(path), None, true);
+}
+
+fn CGContextStrokeRectWithWidth(
+    env: &mut Environment,
     context: CGContextRef,
-    offset: CGSize,
-    blur: CGFloat,
+    rect: CGRect,
+    width: CGFloat,
 ) {
-    let _ = offset;
-    let _ = blur;
-    let _ = context;
-    log_once!("TODO: CGContextSetShadow draws nothing");
+    let old = std::mem::replace(
+        &mut env
+            .objc
+            .borrow_mut::<CGContextHostObject>(context)
+            .line_width,
+        width,
+    );
+    CGContextStrokeRect(env, context, rect);
+    env.objc
+        .borrow_mut::<CGContextHostObject>(context)
+        .line_width = old;
+}
+
+/// The default shadow: black at a third of full opacity.
+fn CGContextSetShadow(env: &mut Environment, context: CGContextRef, offset: CGSize, blur: CGFloat) {
+    env.objc.borrow_mut::<CGContextHostObject>(context).shadow = Some(Shadow {
+        offset,
+        blur,
+        color: (0.0, 0.0, 0.0, 1.0 / 3.0),
+    });
 }
 
 fn CGContextBeginTransparencyLayer(
@@ -771,6 +901,11 @@ pub const FUNCTIONS: FunctionExports = &[
     export_c_func!(CGContextStrokeLineSegments(_, _, _)),
     export_c_func!(CGContextStrokeEllipseInRect(_, _)),
     export_c_func!(CGContextFillEllipseInRect(_, _)),
+    export_c_func!(CGContextAddCurveToPoint(_, _, _, _, _, _, _)),
+    export_c_func!(CGContextAddQuadCurveToPoint(_, _, _, _, _)),
+    export_c_func!(CGContextEOFillPath(_)),
+    export_c_func!(CGContextStrokeRect(_, _)),
+    export_c_func!(CGContextStrokeRectWithWidth(_, _, _)),
     export_c_func!(CGContextSetShadow(_, _, _)),
     export_c_func!(CGContextBeginTransparencyLayer(_, _)),
     export_c_func!(CGContextEndTransparencyLayer(_)),
