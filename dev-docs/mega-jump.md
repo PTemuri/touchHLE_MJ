@@ -16,9 +16,9 @@ All builds are unencrypted. Testing was done with the Android build of this bran
 | 16.0.3 | 3.0 | 5.1 | armv6 | `22e960b042d2b54ee4c173c947e812c7` | Playable |
 | 17.0.4 | 4.3 | 6.0 | armv7 | `c83e7cc0e5e7cfcdd93ee31a615af93c` | Playable |
 | 20.0.0 | 4.3 | 6.1 | armv7 | `a43996e5fde2851af1867b5bcab09df4` | Playable |
-| 21.0.4 | 5.0 | 8.3 | armv7 | `af5bdf67c2465352066c433a1404028c` | Does not start |
+| 21.0.4 | 5.0 | 8.3 | armv7 | `af5bdf67c2465352066c433a1404028c` | Playable |
 
-2.0.2, 2.0.7, 12.0.0, 16.0.3, 17.0.4 and 20.0.0 each have a recorded round in `tests/mega-jump-recordings` that replays to the same Game Over screen every time ([replays.md](replays.md)). Their frame-time and CPU baselines are in [performance.md](performance.md).
+2.0.2, 2.0.7, 12.0.0, 16.0.3, 17.0.4, 20.0.0 and 21.0.4 each have a recorded round in `tests/mega-jump-recordings` that replays to the same Game Over screen every time ([replays.md](replays.md)). Their frame-time and CPU baselines are in [performance.md](performance.md).
 
 What "Playable" covers:
 
@@ -30,6 +30,7 @@ What "Playable" covers:
 * 16.0.3: main menu, settings bar, store pages, help, news, stage select with its world and stage arrows, the how-to-play screen, a full round and the Game Over screen. It differs from 16.0.2 by an added video-advertising SDK and two purchase dialogs.
 * 17.0.4: main menu, stage select, the how-to-play screen, a full round and the Game Over screen.
 * 20.0.0: main menu, the how-to-play screen, a full round and the score screen.
+* 21.0.4: main menu, the how-to-play screen, a full round and the score screen.
 
 Remaining problems:
 
@@ -39,8 +40,7 @@ Remaining problems:
 * Sound is a little rough. Sound and tilt control were checked by a person on 11 December 2026 and both work.
 * 16.0.2: after a crash that interrupted the end of a round, the next three launches crashed at the same point with a message sent to a freed object. It stopped once a round completed, and has not happened again in seventeen rounds, including on a fresh save.
 * 17.0.4: the weekly rank on the Game Over screen invites the player to log in to Game Center. Nothing happens when it is left alone.
-* 20.0.0: the game's own font (`BanzaiBros.otf`) is not loaded, so its labels use the system font. Shapes drawn with Core Graphics paths and strokes are missing: those functions draw nothing yet.
-* 21.0.4 does not start yet.
+* 20.0.0 and 21.0.4: the game's own font (`BanzaiBros.otf`) is not loaded, so its labels use the system font. Shapes drawn with Core Graphics paths and strokes are missing: those functions draw nothing yet.
 
 ## Behaviour
 
@@ -158,7 +158,7 @@ Third-party SDKs:
 
 * OpenFeint service classes (`OF…Service`), ShareKit (`SHK…`) and PlayHaven (`PH…`, `PlayHaven`) are replaced by fake classes, like the SDKs touchHLE already handles this way.
 * When an app initialises the faked `OpenFeint` class, the `OFXStore` add-on is initialised with the same settings if the app contains it.
-* The `Crittercism` crash reporter, Vungle's `VGVunglePub` and, from 20.0.0, the `Kiip` rewards SDK are replaced by fake classes. Only their entry classes are faked: the rest of each SDK stays in the app, unused.
+* The `Crittercism` crash reporter, Vungle's `VGVunglePub`, from 20.0.0 the `Kiip` rewards SDK, and in 21.0.4 Fabric and Crashlytics are replaced by fake classes. Only their entry classes are faked: the rest of each SDK stays in the app, unused.
 * `NSClassFromString` returns nil for `GADRequest` and `GADAdView`, which 17.0.4 looks for to find out whether AdMob is linked in.
 
 Runtime for 17.0.4 and later (built with ARC, the stack protector and Grand Central Dispatch):
@@ -193,3 +193,14 @@ Found through 20.0.0:
 * Literal syntax (`dictionaryWithObjects:forKeys:count:`), `NSDecimalNumber` (stored as an integer or a double), a memory-only `NSOutputStream`, `initWithArray:copyItems:`, `removeObjectsForKeys:`, `initWithBytesNoCopy:length:encoding:freeWhenDone:`, `dateByAddingTimeInterval:`, `fontWithSize:`, `interfaceOrientation`, `URLByAppendingPathComponent:`, `CFNumberGetType`, `CFStringAppendCharacters`, and more date format fields (`S`, `E`, `MMM`, `h`, `a`, `Z`).
 * `dictionaryWithDictionary:` with nil gives an empty dictionary, and CommonCrypto accepts empty input given as a null pointer.
 * Messages to blocks reach the block classes; the check that sends `+initialize` assumed every receiver was a known object.
+
+Found through 21.0.4:
+
+* Ivar offsets: when a class's ivars must move because its superclass is larger than the class was compiled against (common with private ivars under ARC), touchHLE now updates the offset variables the app's code reads. It used to change only its own copy of their address, so the app wrote into its superclass's ivars.
+* Weak references (`objc_initWeak`, `objc_storeWeak`, `objc_loadWeakRetained` and the rest), which become nil when the object is deallocated, and associated objects.
+* Method introspection and swizzling: `class_getInstanceMethod`, `class_getClassMethod`, `method_exchangeImplementations`, `method_getImplementation`, `method_setImplementation`, `class_addMethod`, `class_respondsToSelector`.
+* Grand Central Dispatch: timer sources and semaphores. A semaphore wait on the main thread first runs the work waiting there.
+* Key-value observing: observers hear of changes announced with `willChangeValueForKey:` and `didChangeValueForKey:` and of synthesized object properties being set. Other setters are not watched.
+* `objc_msgSendSuper2_stret`, `objc_autoreleasePoolPush` and `Pop`, `sel_getUid`, subscripting of arrays and dictionaries, `createDirectoryAtURL:…`, `CGRectIsEmpty`, `CGRectContainsRect`, and the constants 21.0.4 links against from Accounts, Social, Address Book, Core Text, Core Media, Mobile Core Services, AVFoundation, UIKit and Foundation.
+* Apps that link libc++ get the unwinder from the bundled libgcc_s, as iOS 5's libSystem provided it.
+* `performSelector:withObject:afterDelay:` with a selector that takes no argument ignores the object, as on iOS.

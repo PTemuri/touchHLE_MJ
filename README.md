@@ -25,7 +25,7 @@ Current state of each tested Mega Jump version. This table is kept up to date as
 | 16.0.3 | 3.0 | Playable | Menu, stage select, full round, results screen |
 | 17.0.4 | 4.3 | Playable | Menu, stage select, full round, Game Over |
 | 20.0.0 | 4.3 | Playable | Menu, full round, score screen; text in a fallback font |
-| 21.0.4 | 5.0 | Does not start | In progress (roadmap stage 9) |
+| 21.0.4 | 5.0 | Playable | Menu, full round, score screen; text in a fallback font |
 
 [dev-docs/mega-jump.md](dev-docs/mega-jump.md) has the tested builds with their checksums, what works in each of them, and the full list of fixes.
 
