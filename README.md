@@ -35,7 +35,7 @@ The Android build of the most recently finished roadmap stage is attached to the
 
 On Android the app opens on a library: add `.ipa` files from any folder, set options per build, and put a shortcut to a build on the home screen. [dev-docs/android-app.md](dev-docs/android-app.md) describes it.
 
-The game runs as if the device were offline. Sharing, the in-app store's purchases and promotional screens do nothing. Leaderboards work against a small score server that you run yourself: [dev-docs/online.md](dev-docs/online.md).
+The game runs as if the device were offline. Sharing, the in-app store's purchases and promotional screens do nothing. Leaderboards work against a small score server that you run yourself, at home or on Cloudflare's free plan: [dev-docs/online.md](dev-docs/online.md).
 
 ## What is different from touchHLE
 
