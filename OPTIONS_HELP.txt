@@ -299,6 +299,11 @@ Other options:
         The name shown for your scores on the score server. Write a space
         as %20. The default is "Player".
 
+    --original-store
+        Keep Mega Jump's store as it shipped. Without this option, the
+        characters and worlds it sold for real money, or that its store
+        catalog hides, are sold for the game's own points.
+
     --zombie-objects
         Debugging aid for use-after-free bugs in an app or in touchHLE.
 

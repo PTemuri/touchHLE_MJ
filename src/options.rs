@@ -56,6 +56,7 @@ pub struct Options {
     pub headless: bool,
     pub print_fps: bool,
     pub zombie_objects: bool,
+    pub original_store: bool,
     pub record_input: Option<PathBuf>,
     pub replay_input: Option<PathBuf>,
     pub exit_after_replay: bool,
@@ -96,6 +97,7 @@ impl Default for Options {
             headless: false,
             print_fps: false,
             zombie_objects: false,
+            original_store: false,
             record_input: None,
             replay_input: None,
             exit_after_replay: false,
@@ -279,6 +281,8 @@ impl Options {
             self.print_fps = true;
         } else if arg == "--zombie-objects" {
             self.zombie_objects = true;
+        } else if arg == "--original-store" {
+            self.original_store = true;
         } else if let Some(path) = arg.strip_prefix("--record-input=") {
             self.record_input = Some(PathBuf::from(path));
         } else if let Some(path) = arg.strip_prefix("--replay-input=") {

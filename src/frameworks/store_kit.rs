@@ -7,6 +7,7 @@
 
 mod sk_payment_queue;
 mod sk_product;
+pub mod unlocks;
 
 pub use sk_payment_queue::State;
 

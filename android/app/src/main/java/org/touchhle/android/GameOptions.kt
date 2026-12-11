@@ -13,6 +13,7 @@ class GameOptions(
     var other: String = "",
     var scoreServer: String = "",
     var playerName: String = "",
+    var originalStore: Boolean = false,
 ) {
     fun text(): String {
         val options = ArrayList<String>()
@@ -28,6 +29,9 @@ class GameOptions(
         if (networkAccess) {
             options.add(NETWORK_ACCESS)
         }
+        if (originalStore) {
+            options.add(ORIGINAL_STORE)
+        }
         if (scoreServer.isNotBlank()) {
             options.add(SCORE_SERVER + scoreServer.trim())
         }
@@ -40,6 +44,7 @@ class GameOptions(
 
     companion object {
         const val NETWORK_ACCESS = "--allow-network-access"
+        const val ORIGINAL_STORE = "--original-store"
         const val SCORE_SERVER = "--score-server="
         const val PLAYER_NAME = "--player-name="
 
@@ -77,6 +82,7 @@ class GameOptions(
                     option.startsWith("--scale-hack=") && SCALES.any { it.first == scale } ->
                         options.scale = scale!!
                     option == NETWORK_ACCESS -> options.networkAccess = true
+                    option == ORIGINAL_STORE -> options.originalStore = true
                     option.startsWith(SCORE_SERVER) -> options.scoreServer = option.removePrefix(SCORE_SERVER)
                     option.startsWith(PLAYER_NAME) ->
                         options.playerName = java.net.URLDecoder.decode(option.removePrefix(PLAYER_NAME), "UTF-8")

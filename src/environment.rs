@@ -547,6 +547,9 @@ impl Environment {
 
         let mut dyld = dyld::Dyld::new();
         dyld.do_initial_linking(&bins, &mut mem, &mut objc);
+        if !options.original_store {
+            frameworks::store_kit::unlocks::install(&mut objc, &mut mem);
+        }
 
         let cpu = cpu::Cpu::new(match options.direct_memory_access {
             true => Some(&mut mem),

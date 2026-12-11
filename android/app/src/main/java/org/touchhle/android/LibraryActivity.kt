@@ -376,6 +376,13 @@ class LibraryActivity : Activity() {
             ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT
         ).apply { topMargin = dp(12) })
 
+        val unlocks = CheckBox(this).apply {
+            text = "Sell locked characters and worlds for points"
+            isChecked = !options.originalStore
+        }
+        content.addView(unlocks)
+        content.addView(caption("Mega Jump: the ones once sold for real money, or hidden by the store."))
+
         content.addView(caption("Score server for this build"))
         val scoreServer = EditText(this).apply {
             setText(options.scoreServer)
@@ -427,6 +434,7 @@ class LibraryActivity : Activity() {
                         other.text.toString(),
                         scoreServer.text.toString(),
                         playerName.text.toString(),
+                        !unlocks.isChecked,
                     ).text()
                 )
                 ScoresWidget.refreshAll(this)

@@ -5,7 +5,8 @@
  */
 //! `SKPayment`, `SKPaymentTransaction` and `SKPaymentQueue`, as on a device
 //! that cannot reach the App Store: payments are allowed, and every one of
-//! them fails.
+//! them fails, except where [super::unlocks] sells the item for the game's own
+//! points.
 
 use crate::frameworks::foundation::{ns_string, NSInteger, NSTimeInterval};
 use crate::objc::{
@@ -16,8 +17,11 @@ use crate::Environment;
 
 const SKErrorDomain: &str = "SKErrorDomain";
 const SKErrorUnknown: NSInteger = 0;
+const SKErrorPaymentCancelled: NSInteger = 2;
+const SKPaymentTransactionStatePurchased: NSInteger = 1;
 const SKPaymentTransactionStateFailed: NSInteger = 2;
 const CANNOT_CONNECT: &str = "Cannot connect to iTunes Store";
+const CANCELLED: &str = "The purchase was cancelled.";
 
 #[derive(Default)]
 pub struct State {
@@ -38,6 +42,7 @@ struct SKPaymentTransactionHostObject {
     payment: id,
     /// `NSError*`
     error: id,
+    state: NSInteger,
 }
 impl HostObject for SKPaymentTransactionHostObject {}
 
@@ -51,13 +56,17 @@ struct SKPaymentQueueHostObject {
 impl HostObject for SKPaymentQueueHostObject {}
 
 fn cannot_connect_error(env: &mut Environment) -> id {
-    let description = ns_string::get_static_str(env, CANNOT_CONNECT);
+    error(env, CANNOT_CONNECT, SKErrorUnknown)
+}
+
+fn error(env: &mut Environment, description: &'static str, code: NSInteger) -> id {
+    let description = ns_string::get_static_str(env, description);
     let key = ns_string::get_static_str(env, "NSLocalizedDescription");
     let user_info: id = msg_class![env; NSMutableDictionary dictionary];
     () = msg![env; user_info setObject:description forKey:key];
     let domain = ns_string::get_static_str(env, SKErrorDomain);
     let error: id = msg_class![env; NSError alloc];
-    msg![env; error initWithDomain:domain code:SKErrorUnknown userInfo:user_info]
+    msg![env; error initWithDomain:domain code:code userInfo:user_info]
 }
 
 fn tell_observers(env: &mut Environment, queue: id, selector_name: &str, argument: id) {
@@ -145,7 +154,7 @@ pub const CLASSES: ClassExports = objc_classes! {
 }
 
 - (())dealloc {
-    let &SKPaymentTransactionHostObject { payment, error } = env.objc.borrow(this);
+    let &SKPaymentTransactionHostObject { payment, error, .. } = env.objc.borrow(this);
     release(env, payment);
     release(env, error);
     env.objc.dealloc_object(this, &mut env.mem)
@@ -158,7 +167,7 @@ pub const CLASSES: ClassExports = objc_classes! {
     env.objc.borrow::<SKPaymentTransactionHostObject>(this).error
 }
 - (NSInteger)transactionState {
-    SKPaymentTransactionStateFailed
+    env.objc.borrow::<SKPaymentTransactionHostObject>(this).state
 }
 - (id)transactionIdentifier {
     nil
@@ -219,18 +228,14 @@ pub const CLASSES: ClassExports = objc_classes! {
 }
 
 - (())addPayment:(id)payment {
-    let identifier: id = msg![env; payment productIdentifier];
-    let identifier = if identifier == nil {
-        String::new()
-    } else {
-        ns_string::to_rust_string(env, identifier).into_owned()
-    };
-    echo!("The app asks to buy {:?}, which fails: there is no App Store.", identifier);
     retain(env, payment);
-    let error = cannot_connect_error(env);
     let transaction: id = msg_class![env; SKPaymentTransaction alloc];
     *env.objc.borrow_mut::<SKPaymentTransactionHostObject>(transaction) =
-        SKPaymentTransactionHostObject { payment, error };
+        SKPaymentTransactionHostObject {
+            payment,
+            error: nil,
+            state: SKPaymentTransactionStateFailed,
+        };
     env.objc
         .borrow_mut::<SKPaymentQueueHostObject>(this)
         .transactions
@@ -249,6 +254,27 @@ pub const CLASSES: ClassExports = objc_classes! {
     if !still_queued {
         return;
     }
+    let payment = env.objc.borrow::<SKPaymentTransactionHostObject>(transaction).payment;
+    let identifier: id = msg![env; payment productIdentifier];
+    let identifier = if identifier == nil {
+        String::new()
+    } else {
+        ns_string::to_rust_string(env, identifier).into_owned()
+    };
+    let (state, error) = match super::unlocks::buy_with_coins(env, &identifier) {
+        Some(true) => (SKPaymentTransactionStatePurchased, nil),
+        Some(false) => (
+            SKPaymentTransactionStateFailed,
+            error(env, CANCELLED, SKErrorPaymentCancelled),
+        ),
+        None => {
+            echo!("The app asks to buy {:?}, which fails: there is no App Store.", identifier);
+            (SKPaymentTransactionStateFailed, cannot_connect_error(env))
+        }
+    };
+    let host = env.objc.borrow_mut::<SKPaymentTransactionHostObject>(transaction);
+    host.state = state;
+    host.error = error;
     let array: id = msg_class![env; NSArray arrayWithObject:transaction];
     tell_observers(env, this, "paymentQueue:updatedTransactions:", array);
 }
