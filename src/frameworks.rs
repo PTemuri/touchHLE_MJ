@@ -41,6 +41,7 @@ pub mod openal;
 pub mod opengles;
 pub mod other_constants;
 pub mod security;
+pub mod social;
 pub mod store_kit;
 pub mod system_configuration;
 pub mod uikit;
@@ -55,9 +56,12 @@ pub struct State {
     foundation: foundation::State,
     game_kit: game_kit::State,
     media_player: media_player::State,
+    message_ui: message_ui::State,
     openal: openal::State,
     opengles: opengles::State,
     security: security::State,
+    social: social::State,
+    store_kit: store_kit::State,
     uikit: uikit::State,
 }
 

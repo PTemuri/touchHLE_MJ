@@ -8,6 +8,8 @@
 mod sk_payment_queue;
 mod sk_product;
 
+pub use sk_payment_queue::State;
+
 pub const DYLIB: crate::dyld::HostDylib = crate::dyld::HostDylib {
     path: "/System/Library/Frameworks/StoreKit.framework/StoreKit",
     aliases: &[],
