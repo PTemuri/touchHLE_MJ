@@ -27,3 +27,6 @@ android/build
 
 DUMP.txt
 .kotlin
+
+# Score server databases
+*.sqlite3
