@@ -43,6 +43,15 @@ const CONTROL_CHARACTERS: [char; 99] = [
     '\u{FFF9}', '\u{FFFA}', '\u{FFFB}',
 ];
 
+/// The first code point of each run of ten digits, 0 to 9, in the Unicode
+/// General Category Nd within the BMP.
+const DECIMAL_DIGIT_ZEROES: [u16; 37] = [
+    0x0030, 0x0660, 0x06F0, 0x07C0, 0x0966, 0x09E6, 0x0A66, 0x0AE6, 0x0B66, 0x0BE6, 0x0C66, 0x0CE6,
+    0x0D66, 0x0DE6, 0x0E50, 0x0ED0, 0x0F20, 0x1040, 0x1090, 0x17E0, 0x1810, 0x1946, 0x19D0, 0x1A80,
+    0x1A90, 0x1B50, 0x1BB0, 0x1C40, 0x1C50, 0xA620, 0xA8D0, 0xA900, 0xA9D0, 0xA9F0, 0xAA50, 0xABF0,
+    0xFF10,
+];
+
 fn bmp_characters_matching(predicate: impl Fn(char) -> bool) -> HashSet<unichar> {
     (0..=unichar::MAX)
         .filter(|&code_unit| char::from_u32(code_unit.into()).is_some_and(&predicate))
@@ -131,6 +140,15 @@ pub const CLASSES: ClassExports = objc_classes! {
     let new: id = msg![env; this alloc];
     env.objc.borrow_mut::<CharacterSetHostObject>(new).set =
         bmp_characters_matching(char::is_alphanumeric);
+    autorelease(env, new)
+}
+
++ (id)decimalDigitCharacterSet {
+    let new: id = msg![env; this alloc];
+    env.objc.borrow_mut::<CharacterSetHostObject>(new).set = DECIMAL_DIGIT_ZEROES
+        .iter()
+        .flat_map(|&zero| zero..zero + 10)
+        .collect();
     autorelease(env, new)
 }
 

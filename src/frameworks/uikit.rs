@@ -76,6 +76,7 @@ pub const DYLIB: crate::dyld::HostDylib = crate::dyld::HostDylib {
         ui_application::CONSTANTS,
         ui_device::CONSTANTS,
         ui_screen::CONSTANTS,
+        ui_view::ui_scroll_view::CONSTANTS,
         ui_view::ui_control::ui_text_field::CONSTANTS,
         ui_view::ui_window::CONSTANTS,
     ],

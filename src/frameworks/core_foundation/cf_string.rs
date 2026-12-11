@@ -293,6 +293,10 @@ fn CFStringGetCharactersPtr(_env: &mut Environment, _the_string: CFStringRef) ->
     ConstPtr::null()
 }
 
+fn CFStringGetFastestEncoding(_env: &mut Environment, _string: CFStringRef) -> CFStringEncoding {
+    kCFStringEncodingUTF8
+}
+
 fn CFStringGetCStringPtr(
     env: &mut Environment,
     the_string: CFStringRef,
@@ -462,6 +466,7 @@ fn CFStringNormalize(
 }
 
 pub const FUNCTIONS: FunctionExports = &[
+    export_c_func!(CFStringGetFastestEncoding(_)),
     export_c_func!(CFStringAppend(_, _)),
     export_c_func!(CFStringAppendCString(_, _, _)),
     export_c_func!(CFStringAppendFormat(_, _, _, _)),

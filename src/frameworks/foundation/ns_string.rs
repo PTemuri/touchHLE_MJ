@@ -1710,6 +1710,26 @@ pub const CLASSES: ClassExports = objc_classes! {
     *env.objc.borrow_mut(this) = StringHostObject::Utf8(format!("{}{}", to_rust_string(env, this), res).into());
 }
 
+// Appends in place: building a long string a piece at a time would otherwise
+// copy it each time.
+- (())appendString:(id)a_string { // NSString*
+    assert_ne!(a_string, nil);
+    let addition = match env.objc.borrow::<StringHostObject>(a_string) {
+        StringHostObject::Utf8(string) => Ok(string.to_string()),
+        StringHostObject::Utf16(code_units) => Err(code_units.clone()),
+    };
+    let host_object = env.objc.borrow_mut::<StringHostObject>(this);
+    if let (StringHostObject::Utf8(string), Ok(addition)) = (&mut *host_object, &addition) {
+        string.to_mut().push_str(addition);
+        return;
+    }
+    let (code_units, _) = host_object.convert_to_utf16_inplace();
+    match addition {
+        Ok(addition) => code_units.extend(addition.encode_utf16()),
+        Err(addition) => code_units.extend(addition),
+    }
+}
+
 - (())setString:(id)a_string { // NSString*
     assert_ne!(a_string, nil);
     let str = to_rust_string(env, a_string);
@@ -1765,8 +1785,9 @@ fn data_using_encoding_lossy_inner(
     if encoding == NSASCIIStringEncoding || encoding == NSISOLatin1StringEncoding {
         assert!(string.as_bytes().iter().all(|byte| byte.is_ascii()));
     }
+    // The terminator is not part of the data.
     let c_string = env.mem.alloc_and_write_cstr(string.as_bytes());
-    let length: NSUInteger = (string.len() + 1).try_into().unwrap();
+    let length: NSUInteger = string.len().try_into().unwrap();
 
     msg_class![env; NSData dataWithBytesNoCopy:(c_string.cast_void()) length:length]
 }

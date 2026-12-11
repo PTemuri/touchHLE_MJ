@@ -3,24 +3,20 @@
  * License, v. 2.0. If a copy of the MPL was not distributed with this
  * file, You can obtain one at https://mozilla.org/MPL/2.0/.
  */
-//! The blocks runtime (`libclosure`) and the little of Grand Central Dispatch
-//! that goes with it.
+//! The blocks runtime (`libclosure`). Grand Central Dispatch, which runs
+//! blocks, is in [super::dispatch].
 //!
 //! A block is a structure the compiler lays out in the app: a class pointer,
 //! flags, the function to call and a descriptor, followed by the captured
 //! variables. It starts on the stack and is copied to the heap by whoever
 //! keeps it. See the [block ABI](https://clang.llvm.org/docs/Block-ABI-Apple.html).
-//!
-//! Only the main queue exists. A block given to `dispatch_async` for any
-//! queue runs on the main thread, on the next turn of the main run loop.
 
 use crate::abi::{CallFromHost, GuestFunction};
-use crate::dyld::{ConstantExports, FunctionExports, HostConstant};
+use crate::dyld::FunctionExports;
 use crate::export_c_func;
-use crate::mem::{ConstVoidPtr, GuestUSize, MutPtr, MutVoidPtr};
+use crate::mem::{GuestUSize, MutPtr, MutVoidPtr};
 use crate::objc::{id, objc_classes, release, retain, Class, ClassExports, NSZonePtr};
 use crate::Environment;
-use std::collections::VecDeque;
 
 pub const STACK_BLOCK_CLASS: &str = "_touchHLE_NSStackBlock";
 pub const MALLOC_BLOCK_CLASS: &str = "_touchHLE_NSMallocBlock";
@@ -59,14 +55,6 @@ const BYREF_FLAGS: GuestUSize = 8;
 const BYREF_SIZE: GuestUSize = 12;
 const BYREF_KEEP_HELPER: GuestUSize = 16;
 const BYREF_DESTROY_HELPER: GuestUSize = 20;
-
-const DISPATCH_QUEUE_SIZE: GuestUSize = 64;
-
-#[derive(Default)]
-pub struct State {
-    /// Copied blocks waiting to run on the main thread.
-    pending: VecDeque<MutVoidPtr>,
-}
 
 fn field<T>(structure: MutVoidPtr, offset: GuestUSize) -> MutPtr<T> {
     (structure.cast::<u8>() + offset).cast()
@@ -125,6 +113,12 @@ pub fn block_release(env: &mut Environment, block: MutVoidPtr) {
         () = helper.call_from_host(env, (block,));
     }
     env.mem.free(block);
+}
+
+/// The function that runs a block. It takes the block, then the block's own
+/// arguments.
+pub fn block_function(env: &Environment, block: MutVoidPtr) -> GuestFunction {
+    env.mem.read(field(block, BLOCK_INVOKE))
 }
 
 /// Call a block that takes no arguments.
@@ -191,7 +185,7 @@ fn byref_release(env: &mut Environment, byref: MutVoidPtr) {
     env.mem.free(current);
 }
 
-fn _Block_copy(env: &mut Environment, block: MutVoidPtr) -> MutVoidPtr {
+pub(crate) fn _Block_copy(env: &mut Environment, block: MutVoidPtr) -> MutVoidPtr {
     block_copy(env, block)
 }
 
@@ -233,38 +227,11 @@ fn _Block_object_dispose(env: &mut Environment, object: MutVoidPtr, flags: i32) 
     }
 }
 
-fn dispatch_async(env: &mut Environment, _queue: MutVoidPtr, block: MutVoidPtr) {
-    let block = block_copy(env, block);
-    env.libc_state.blocks.pending.push_back(block);
-}
-
-/// Run the blocks that were waiting when this was called. To be called on the
-/// main thread by its run loop.
-pub fn run_pending_blocks(env: &mut Environment) {
-    let pending = std::mem::take(&mut env.libc_state.blocks.pending);
-    for block in pending {
-        invoke_block(env, block);
-        block_release(env, block);
-    }
-}
-
-pub const CONSTANTS: ConstantExports = &[(
-    "__dispatch_main_q",
-    HostConstant::Custom(|env: &mut Environment| -> ConstVoidPtr {
-        let queue = env.mem.alloc(DISPATCH_QUEUE_SIZE);
-        env.mem
-            .bytes_at_mut(queue.cast(), DISPATCH_QUEUE_SIZE)
-            .fill(0);
-        queue.cast_const()
-    }),
-)];
-
 pub const FUNCTIONS: FunctionExports = &[
     export_c_func!(_Block_copy(_)),
     export_c_func!(_Block_release(_)),
     export_c_func!(_Block_object_assign(_, _, _)),
     export_c_func!(_Block_object_dispose(_, _)),
-    export_c_func!(dispatch_async(_, _)),
 ];
 
 pub const CLASSES: ClassExports = objc_classes! {

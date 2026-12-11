@@ -19,4 +19,16 @@ fn if_nameindex(_env: &mut Environment) -> ConstPtr<if_nameindex> {
     Ptr::null()
 }
 
-pub const FUNCTIONS: FunctionExports = &[export_c_func!(if_nameindex())];
+/// There are no network interfaces, as on a device with no connection.
+fn if_nametoindex(env: &mut Environment, name: ConstPtr<u8>) -> u32 {
+    log_dbg!(
+        "if_nametoindex({:?}) => 0",
+        env.mem.cstr_at_utf8(name).unwrap_or("")
+    );
+    0
+}
+
+pub const FUNCTIONS: FunctionExports = &[
+    export_c_func!(if_nameindex()),
+    export_c_func!(if_nametoindex(_)),
+];

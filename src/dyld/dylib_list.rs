@@ -24,6 +24,7 @@ pub const DYLIB_LIST: &[&super::HostDylib] = &[
     &frameworks::core_location::DYLIB,
     &frameworks::core_motion::DYLIB,
     &frameworks::core_telephony::DYLIB,
+    &frameworks::ad_support::DYLIB,
     &frameworks::foundation::DYLIB,
     &frameworks::game_kit::DYLIB,
     &frameworks::media_player::DYLIB,

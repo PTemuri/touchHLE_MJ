@@ -13,7 +13,7 @@ use crate::{export_c_func, Environment};
 use aes::cipher::{BlockCipherDecrypt, BlockCipherEncrypt, KeyInit};
 use md5::Md5;
 use sha1::Sha1;
-use sha2::{Digest, Sha256};
+use sha2::{Digest, Sha256, Sha384, Sha512};
 use std::collections::HashMap;
 
 // TODO: struct definition
@@ -24,6 +24,13 @@ struct CC_MD5_CTX {}
 pub struct State {
     md5_contexts: HashMap<MutPtr<CC_MD5_CTX>, Md5>,
     sha1_contexts: HashMap<MutVoidPtr, Sha1>,
+    hmac_contexts: HashMap<MutVoidPtr, HmacContext>,
+}
+
+struct HmacContext {
+    algorithm: CCHmacAlgorithm,
+    key: Vec<u8>,
+    data: Vec<u8>,
 }
 impl State {
     fn get_mut(env: &mut Environment) -> &mut Self {
@@ -100,19 +107,30 @@ fn CC_SHA1(env: &mut Environment, data: ConstVoidPtr, len: u32, md: MutPtr<u8>) 
     md
 }
 
+fn CC_SHA512(env: &mut Environment, data: ConstVoidPtr, len: u32, md: MutPtr<u8>) -> MutPtr<u8> {
+    let digest = Sha512::digest(env.mem.bytes_at(data.cast(), len));
+    env.mem.bytes_at_mut(md, 64).copy_from_slice(&digest[..]);
+    md
+}
+
 type CCHmacAlgorithm = u32;
 #[allow(non_upper_case_globals)]
 const kCCHmacAlgSHA1: CCHmacAlgorithm = 0;
 #[allow(non_upper_case_globals)]
 const kCCHmacAlgMD5: CCHmacAlgorithm = 1;
+#[allow(non_upper_case_globals)]
+const kCCHmacAlgSHA256: CCHmacAlgorithm = 2;
+#[allow(non_upper_case_globals)]
+const kCCHmacAlgSHA384: CCHmacAlgorithm = 3;
+#[allow(non_upper_case_globals)]
+const kCCHmacAlgSHA512: CCHmacAlgorithm = 4;
 
-fn hmac<D: Digest>(key: &[u8], data: &[u8]) -> Vec<u8> {
-    const BLOCK_SIZE: usize = 64;
+fn hmac<D: Digest>(key: &[u8], data: &[u8], block_size: usize) -> Vec<u8> {
     const INNER_PAD: u8 = 0x36;
     const OUTER_PAD: u8 = 0x5c;
 
-    let mut block_key = [0u8; BLOCK_SIZE];
-    if key.len() > BLOCK_SIZE {
+    let mut block_key = vec![0u8; block_size];
+    if key.len() > block_size {
         let hashed_key = D::digest(key);
         block_key[..hashed_key.len()].copy_from_slice(&hashed_key);
     } else {
@@ -120,11 +138,21 @@ fn hmac<D: Digest>(key: &[u8], data: &[u8]) -> Vec<u8> {
     }
 
     let inner_digest = D::new()
-        .chain_update(block_key.map(|byte| byte ^ INNER_PAD))
+        .chain_update(
+            block_key
+                .iter()
+                .map(|byte| byte ^ INNER_PAD)
+                .collect::<Vec<_>>(),
+        )
         .chain_update(data)
         .finalize();
     D::new()
-        .chain_update(block_key.map(|byte| byte ^ OUTER_PAD))
+        .chain_update(
+            block_key
+                .iter()
+                .map(|byte| byte ^ OUTER_PAD)
+                .collect::<Vec<_>>(),
+        )
         .chain_update(inner_digest)
         .finalize()
         .to_vec()
@@ -141,15 +169,68 @@ fn CCHmac(
 ) {
     let key = env.mem.bytes_at(key.cast(), key_length).to_vec();
     let data = env.mem.bytes_at(data.cast(), data_length).to_vec();
+    write_hmac(env, algorithm, &key, &data, mac_out);
+}
+
+fn write_hmac(
+    env: &mut Environment,
+    algorithm: CCHmacAlgorithm,
+    key: &[u8],
+    data: &[u8],
+    mac_out: MutVoidPtr,
+) {
     #[allow(non_upper_case_globals)]
     let mac = match algorithm {
-        kCCHmacAlgSHA1 => hmac::<Sha1>(&key, &data),
-        kCCHmacAlgMD5 => hmac::<Md5>(&key, &data),
+        kCCHmacAlgSHA1 => hmac::<Sha1>(key, data, 64),
+        kCCHmacAlgMD5 => hmac::<Md5>(key, data, 64),
+        kCCHmacAlgSHA256 => hmac::<Sha256>(key, data, 64),
+        kCCHmacAlgSHA384 => hmac::<Sha384>(key, data, 128),
+        kCCHmacAlgSHA512 => hmac::<Sha512>(key, data, 128),
         _ => unimplemented!("CCHmac algorithm {}", algorithm),
     };
     env.mem
         .bytes_at_mut(mac_out.cast(), mac.len() as GuestUSize)
         .copy_from_slice(&mac);
+}
+
+/// The context is kept on the host, keyed by its guest address. Apps treat
+/// `CCHmacContext` as opaque.
+fn CCHmacInit(
+    env: &mut Environment,
+    ctx: MutVoidPtr,
+    algorithm: CCHmacAlgorithm,
+    key: ConstVoidPtr,
+    key_length: GuestUSize,
+) {
+    let key = env.mem.bytes_at(key.cast(), key_length).to_vec();
+    State::get_mut(env).hmac_contexts.insert(
+        ctx,
+        HmacContext {
+            algorithm,
+            key,
+            data: Vec::new(),
+        },
+    );
+}
+
+fn CCHmacUpdate(
+    env: &mut Environment,
+    ctx: MutVoidPtr,
+    data: ConstVoidPtr,
+    data_length: GuestUSize,
+) {
+    let data = env.mem.bytes_at(data.cast(), data_length).to_vec();
+    State::get_mut(env)
+        .hmac_contexts
+        .get_mut(&ctx)
+        .unwrap()
+        .data
+        .extend_from_slice(&data);
+}
+
+fn CCHmacFinal(env: &mut Environment, ctx: MutVoidPtr, mac_out: MutVoidPtr) {
+    let context = State::get_mut(env).hmac_contexts.remove(&ctx).unwrap();
+    write_hmac(env, context.algorithm, &context.key, &context.data, mac_out);
 }
 
 type CCCryptorStatus = i32;
@@ -282,13 +363,44 @@ pub const FUNCTIONS: FunctionExports = &[
     export_c_func!(CC_SHA1_Final(_, _)),
     export_c_func!(CC_SHA1(_, _, _)),
     export_c_func!(CC_SHA256(_, _, _)),
+    export_c_func!(CC_SHA512(_, _, _)),
     export_c_func!(CCHmac(_, _, _, _, _, _)),
+    export_c_func!(CCHmacInit(_, _, _, _)),
+    export_c_func!(CCHmacUpdate(_, _, _)),
+    export_c_func!(CCHmacFinal(_, _)),
     export_c_func!(CCCrypt(_, _, _, _, _, _, _, _, _, _, _)),
 ];
 
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    fn hex(bytes: &[u8]) -> String {
+        bytes.iter().map(|byte| format!("{byte:02x}")).collect()
+    }
+
+    #[test]
+    fn test_hmac() {
+        // RFC 4231 test case 2
+        let key = b"Jefe";
+        let data = b"what do ya want for nothing?";
+        assert_eq!(
+            hex(&hmac::<Sha256>(key, data, 64)),
+            "5bdcc146bf60754e6a042426089575c75a003f089d2739839dec58b964ec3843"
+        );
+        assert_eq!(
+            hex(&hmac::<Sha512>(key, data, 128)),
+            "164b7a7bfcf819e2e395fbe73b56e0a387bd64222e831fd610270cd7ea250554\
+             9758bf75c05a994a6d034f65f8f0e6fdcaeab1a34d4a6b4b636e070a38bce737"
+        );
+        // RFC 4231 test case 6, with a key longer than the block
+        let key = [0xaa; 131];
+        let data = b"Test Using Larger Than Block-Size Key - Hash Key First";
+        assert_eq!(
+            hex(&hmac::<Sha256>(&key, data, 64)),
+            "60e431591ee0b67f0d8a26aacbf5b77f8e0bc6213728c5140546040f0ee37f54"
+        );
+    }
 
     #[test]
     fn test_aes_crypt() {

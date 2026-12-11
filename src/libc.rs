@@ -18,6 +18,7 @@ pub mod crypto;
 pub mod ctype;
 pub mod cxxabi;
 pub mod dirent;
+pub mod dispatch;
 pub mod dlfcn;
 pub mod dns_sd;
 pub mod errno;
@@ -39,6 +40,7 @@ pub mod sched;
 pub mod semaphore;
 pub mod setjmp;
 pub mod signal;
+pub mod stack_protector;
 pub mod stdio;
 pub mod stdlib;
 pub mod string;
@@ -53,9 +55,10 @@ pub const DYLIB: crate::dyld::HostDylib = crate::dyld::HostDylib {
     aliases: &["/usr/lib/libSystem.dylib"],
     class_exports: &[],
     constant_exports: &[
-        blocks::CONSTANTS,
+        dispatch::CONSTANTS,
         ctype::CONSTANTS,
         stdio::CONSTANTS,
+        stack_protector::CONSTANTS,
         mach::init::CONSTANTS,
     ],
     function_exports: &[
@@ -66,6 +69,7 @@ pub const DYLIB: crate::dyld::HostDylib = crate::dyld::HostDylib {
         cxxabi::FUNCTIONS,
         crypto::FUNCTIONS,
         dirent::FUNCTIONS,
+        dispatch::FUNCTIONS,
         dlfcn::FUNCTIONS,
         dns_sd::FUNCTIONS,
         errno::FUNCTIONS,
@@ -87,6 +91,7 @@ pub const DYLIB: crate::dyld::HostDylib = crate::dyld::HostDylib {
         mach::time::FUNCTIONS,
         mach::vm_map::FUNCTIONS,
         mach_o::FUNCTIONS,
+        stack_protector::FUNCTIONS,
         malloc::FUNCTIONS,
         math::FUNCTIONS,
         net::if_::FUNCTIONS,
@@ -116,6 +121,7 @@ pub const DYLIB: crate::dyld::HostDylib = crate::dyld::HostDylib {
         sys::uio::FUNCTIONS,
         sys::utsname::FUNCTIONS,
         sys::wait::FUNCTIONS,
+        sys::xattr::FUNCTIONS,
         sysctl::FUNCTIONS,
         time::FUNCTIONS,
         unistd::FUNCTIONS,
@@ -126,7 +132,7 @@ pub const DYLIB: crate::dyld::HostDylib = crate::dyld::HostDylib {
 /// Container for state of various child modules
 #[derive(Default)]
 pub struct State {
-    pub blocks: blocks::State,
+    pub dispatch: dispatch::State,
     crypto: crypto::State,
     dirent: dirent::State,
     icu: icu::State,

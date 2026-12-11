@@ -178,6 +178,10 @@ pub const CLASSES: ClassExports = objc_classes! {
          forKey:(id)key { // NSString*
     // Only app domain gets affected!
     let dict = env.objc.borrow::<NSUserDefaultsHostObject>(this).app_domain_dict;
+    // Setting nil removes the value, as on iOS.
+    if object == nil {
+        return msg![env; dict removeObjectForKey:key];
+    }
     msg![env; dict setObject:object forKey:key]
 }
 

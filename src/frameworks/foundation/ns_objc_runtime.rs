@@ -26,12 +26,21 @@ pub fn NSStringFromClass(env: &mut Environment, class: Class) -> id {
     ns_string::from_rust_string(env, string)
 }
 
+/// Classes from libraries that apps look for and work without, such as
+/// optional advertising SDKs. Asking for these gets nil.
+const ABSENT_CLASSES: &[&str] = &["GADAdView", "GADRequest"];
+
 fn NSClassFromString(env: &mut Environment, string: id) -> Class {
     if string == nil {
         return nil;
     }
     // TODO: avoid copy?
     let string = ns_string::to_rust_string(env, string);
+
+    if ABSENT_CLASSES.contains(&&*string) {
+        log_dbg!("NSClassFromString({:?}) => nil", string);
+        return nil;
+    }
 
     // While this method is supposed to return nil if the class is not found,
     // touchHLE is missing many classes that apps might expect to be present,

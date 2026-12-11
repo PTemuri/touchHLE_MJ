@@ -12,7 +12,7 @@ use crate::frameworks::foundation::ns_string::get_static_str;
 use crate::frameworks::foundation::{ns_string, NSInteger};
 use crate::msg_class;
 use crate::objc::{
-    id, msg, objc_classes, todo_objc_setter, ClassExports, NSZonePtr, TrivialHostObject,
+    id, msg, nil, objc_classes, todo_objc_setter, ClassExports, NSZonePtr, TrivialHostObject,
 };
 use crate::window::{get_battery_status, BatteryState, DeviceFamily, DeviceOrientation};
 
@@ -116,6 +116,12 @@ pub const CLASSES: ClassExports = objc_classes! {
     // Aspen Simulator returns (null) here
     // A device unique identifier must be 40 characters long
     ns_string::get_static_str(env, "touchHLEdevice..........................")
+}
+
+// NSUUID. Documented as possibly nil, for example before the device is first
+// unlocked, so apps handle that.
+- (id)identifierForVendor {
+    nil
 }
 
 - (bool)isMultitaskingSupported {

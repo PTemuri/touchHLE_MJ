@@ -55,6 +55,18 @@ pub const CONSTANTS: ConstantExports = &[
         "_NSFileTypeRegular",
         HostConstant::NSString(NSFileTypeRegular),
     ),
+    (
+        "_NSFileCreationDate",
+        HostConstant::NSString("NSFileCreationDate"),
+    ),
+    (
+        "_NSFilePosixPermissions",
+        HostConstant::NSString("NSFilePosixPermissions"),
+    ),
+    (
+        "_NSFileTypeSymbolicLink",
+        HostConstant::NSString("NSFileTypeSymbolicLink"),
+    ),
 ];
 
 fn NSSearchPathForDirectoriesInDomains(

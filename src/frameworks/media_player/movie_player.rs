@@ -81,6 +81,14 @@ pub const CONSTANTS: ConstantExports = &[
         "_MPMoviePlayerPlaybackDidFinishReasonUserInfoKey",
         HostConstant::NSString(MPMoviePlayerPlaybackDidFinishReasonUserInfoKey),
     ),
+    (
+        "_MPMediaPlaybackIsPreparedToPlayDidChangeNotification",
+        HostConstant::NSString("MPMediaPlaybackIsPreparedToPlayDidChangeNotification"),
+    ),
+    (
+        "_MPMoviePlayerDidEnterFullscreenNotification",
+        HostConstant::NSString("MPMoviePlayerDidEnterFullscreenNotification"),
+    ),
 ];
 
 struct MPMoviePlayerControllerHostObject {

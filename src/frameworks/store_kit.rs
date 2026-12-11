@@ -12,6 +12,9 @@ pub const DYLIB: crate::dyld::HostDylib = crate::dyld::HostDylib {
     path: "/System/Library/Frameworks/StoreKit.framework/StoreKit",
     aliases: &[],
     class_exports: &[sk_payment_queue::CLASSES, sk_product::CLASSES],
-    constant_exports: &[],
+    constant_exports: &[&[(
+        "_SKStoreProductParameterITunesItemIdentifier",
+        crate::dyld::HostConstant::NSString("id"),
+    )]],
     function_exports: &[],
 };

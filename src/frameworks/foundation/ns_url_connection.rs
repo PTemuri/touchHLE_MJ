@@ -63,16 +63,29 @@ pub const CLASSES: ClassExports = objc_classes! {
              delegate:(id)delegate
      startImmediately:(bool)start_immediately {
     log!(
-        "TODO: [(NSURLConnection *){:?} initWithRequest:{:?} ('{}') delegate:{:?} startImmediately:{}] -> nil",
+        "TODO: [(NSURLConnection *){:?} initWithRequest:{:?} ('{}') delegate:{:?} startImmediately:{}], the connection will never finish",
         this,
         request,
         url_string_from_request(env, request),
         delegate,
         start_immediately,
     );
-    release(env, this);
-    nil
+    if request == nil {
+        release(env, this);
+        return nil;
+    }
+    this
 }
+
+- (())start {}
+
+- (())cancel {}
+
+- (())scheduleInRunLoop:(id)_run_loop // NSRunLoop *
+                forMode:(id)_mode {} // NSString *
+
+- (())unscheduleFromRunLoop:(id)_run_loop // NSRunLoop *
+                    forMode:(id)_mode {} // NSString *
 
 @end
 

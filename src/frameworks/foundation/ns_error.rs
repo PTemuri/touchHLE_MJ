@@ -177,4 +177,28 @@ pub const CONSTANTS: ConstantExports = &[
         "_NSOSStatusErrorDomain",
         HostConstant::NSString(NSOSStatusErrorDomain),
     ),
+    (
+        "_NSLocalizedRecoverySuggestionErrorKey",
+        HostConstant::NSString("NSLocalizedRecoverySuggestionErrorKey"),
+    ),
+    (
+        "_NSURLErrorFailingURLErrorKey",
+        HostConstant::NSString("NSURLErrorFailingURLErrorKey"),
+    ),
+    (
+        "_NSURLAuthenticationMethodClientCertificate",
+        HostConstant::NSString("NSURLAuthenticationMethodClientCertificate"),
+    ),
+    (
+        "_NSURLIsExcludedFromBackupKey",
+        HostConstant::NSString("NSURLIsExcludedFromBackupKey"),
+    ),
+    (
+        "_NSStreamDataWrittenToMemoryStreamKey",
+        HostConstant::NSString("NSStreamDataWrittenToMemoryStreamKey"),
+    ),
+    (
+        "_NSStreamFileCurrentOffsetKey",
+        HostConstant::NSString("NSStreamFileCurrentOffsetKey"),
+    ),
 ];

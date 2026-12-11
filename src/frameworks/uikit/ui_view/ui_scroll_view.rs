@@ -7,7 +7,8 @@
 
 pub mod ui_table_view;
 pub mod ui_text_view;
-use crate::frameworks::core_graphics::{CGPoint, CGRect, CGSize};
+use crate::dyld::{ConstantExports, HostConstant};
+use crate::frameworks::core_graphics::{CGFloat, CGPoint, CGRect, CGSize};
 use crate::frameworks::foundation::NSInteger;
 use crate::objc::{
     id, impl_HostObject_with_superclass, msg, nil, objc_classes, todo_objc_setter, ClassExports,
@@ -39,6 +40,22 @@ impl Default for UIScrollViewHostObject {
         }
     }
 }
+
+pub const CONSTANTS: ConstantExports = &[
+    (
+        "_UIScrollViewDecelerationRateNormal",
+        HostConstant::Custom(|env| {
+            env.mem
+                .alloc_and_write::<CGFloat>(0.998)
+                .cast()
+                .cast_const()
+        }),
+    ),
+    (
+        "_UIScrollViewDecelerationRateFast",
+        HostConstant::Custom(|env| env.mem.alloc_and_write::<CGFloat>(0.99).cast().cast_const()),
+    ),
+];
 
 pub const CLASSES: ClassExports = objc_classes! {
 

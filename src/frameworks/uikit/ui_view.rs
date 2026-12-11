@@ -38,7 +38,7 @@ use crate::frameworks::core_graphics::cg_context::{CGContextClearRect, CGContext
 use crate::frameworks::core_graphics::{CGFloat, CGPoint, CGRect, CGSize};
 use crate::frameworks::foundation::ns_string::{from_rust_string, get_static_str, to_rust_string};
 use crate::frameworks::foundation::{ns_array, NSInteger, NSTimeInterval, NSUInteger};
-use crate::mem::{ConstVoidPtr, GuestUSize};
+use crate::mem::{ConstVoidPtr, GuestUSize, MutVoidPtr};
 use crate::objc::{
     autorelease, id, msg, msg_class, msg_send, nil, objc_classes, release, retain,
     todo_objc_setter, Class, ClassExports, HostObject, NSZonePtr, ObjC, SEL,
@@ -242,6 +242,46 @@ pub const CLASSES: ClassExports = objc_classes! {
     log_dbg!("[UIView setAnimationDidStopSelector:{:?} ({})]", selector, selector_str);
     let selector_nsstring = from_rust_string(env, selector_str.to_string());
     () = msg_class![env; CATransaction setValue:selector_nsstring forKey:(get_static_str(env, touchHLE_kCATransactionAnimationDidStopSelector))];
+}
+
++ (())animateWithDuration:(NSTimeInterval)duration
+                animations:(MutVoidPtr)animations {
+    () = msg![env; this animateWithDuration:duration
+                                      delay:0.0
+                                    options:0u32
+                                 animations:animations
+                                 completion:(MutVoidPtr::null())];
+}
+
++ (())animateWithDuration:(NSTimeInterval)duration
+                animations:(MutVoidPtr)animations
+                completion:(MutVoidPtr)completion {
+    () = msg![env; this animateWithDuration:duration
+                                      delay:0.0
+                                    options:0u32
+                                 animations:animations
+                                 completion:completion];
+}
+
+// The options, such as the animation curve, are not used.
++ (())animateWithDuration:(NSTimeInterval)duration
+                     delay:(NSTimeInterval)delay
+                   options:(NSUInteger)_options
+                animations:(MutVoidPtr)animations
+                completion:(MutVoidPtr)completion {
+    () = msg![env; this beginAnimations:nil context:(ConstVoidPtr::null())];
+    () = msg![env; this setAnimationDuration:duration];
+    if delay > 0.0 {
+        () = msg![env; this setAnimationDelay:delay];
+    }
+    if !animations.is_null() {
+        crate::libc::blocks::invoke_block(env, animations);
+    }
+    () = msg![env; this commitAnimations];
+    if !completion.is_null() {
+        let delay = std::time::Duration::from_secs_f64((delay + duration).max(0.0));
+        crate::libc::dispatch::run_block_with_bool_after(env, completion, true, delay);
+    }
 }
 
 + (())beginAnimations:(id)animation_id // NSString*

@@ -518,6 +518,8 @@ fn substitute_classes(
     if !(name.starts_with("AdMob")
         || name.starts_with("AdWhirl")
         || name.starts_with("AltAds")
+        || name == "Crittercism"
+        || name == "VGVunglePub"
         || name.starts_with("FB") // Facebook
         || name.starts_with("Flurry")
         || name.starts_with("Mobclix")

@@ -102,6 +102,10 @@ pub const CONSTANTS: ConstantExports = &[
         "_kCAFilterTrilinear",
         HostConstant::NSString(kCAFilterTrilinear),
     ),
+    (
+        "_kCAGravityResize",
+        HostConstant::NSString("kCAGravityResize"),
+    ),
 ];
 
 pub const CLASSES: ClassExports = objc_classes! {

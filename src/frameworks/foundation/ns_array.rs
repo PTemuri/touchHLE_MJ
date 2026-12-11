@@ -10,14 +10,15 @@ use super::ns_property_list_serialization::{
     deserialize_plist_from_file, NSPropertyListBinaryFormat_v1_0,
 };
 use super::{
-    _nib_archive_decoder, ns_keyed_unarchiver, ns_string, ns_url, NSComparisonResult, NSNotFound,
-    NSRange, NSUInteger,
+    _nib_archive_decoder, ns_keyed_unarchiver, ns_string, ns_url, NSComparisonResult,
+    NSEnumerationReverse, NSNotFound, NSRange, NSUInteger,
 };
 use crate::abi::{CallFromHost, DotDotDot, GuestFunction};
 use crate::frameworks::foundation::ns_keyed_archiver::{
     encode_object, get_value_to_encode_for_current_key,
 };
 use crate::fs::GuestPath;
+use crate::libc::blocks::block_function;
 use crate::libc::stdlib::qsort::qsort_generic;
 use crate::mem::{ConstPtr, MutPtr, MutVoidPtr, Ptr};
 use crate::objc::{
@@ -214,6 +215,57 @@ pub const CLASSES: ClassExports = objc_classes! {
     let res_imm = msg![env; res copy];
     release(env, res);
     autorelease(env, res_imm)
+}
+
+- (())enumerateObjectsUsingBlock:(MutVoidPtr)block {
+    () = msg![env; this enumerateObjectsWithOptions:0u32 usingBlock:block];
+}
+
+- (())enumerateObjectsWithOptions:(NSUInteger)options
+                       usingBlock:(MutVoidPtr)block {
+    let objects = env.objc.borrow::<ArrayHostObject>(this).array.clone();
+    let function = block_function(env, block);
+    let stop = env.mem.alloc_and_write(false);
+    let mut indices: Vec<usize> = (0..objects.len()).collect();
+    if options & NSEnumerationReverse != 0 {
+        indices.reverse();
+    }
+    for index in indices {
+        let index_arg: NSUInteger = index.try_into().unwrap();
+        () = function.call_from_host(env, (block, objects[index], index_arg, stop));
+        if env.mem.read(stop) {
+            break;
+        }
+    }
+    env.mem.free(stop.cast());
+}
+
+- (NSUInteger)indexOfObjectPassingTest:(MutVoidPtr)predicate {
+    let objects = env.objc.borrow::<ArrayHostObject>(this).array.clone();
+    let function = block_function(env, predicate);
+    let stop = env.mem.alloc_and_write(false);
+    let mut result = NSNotFound as NSUInteger;
+    for (index, &object) in objects.iter().enumerate() {
+        let index: NSUInteger = index.try_into().unwrap();
+        let passed: bool = function.call_from_host(env, (predicate, object, index, stop));
+        if passed {
+            result = index;
+            break;
+        }
+        if env.mem.read(stop) {
+            break;
+        }
+    }
+    env.mem.free(stop.cast());
+    result
+}
+
+- (id)sortedArrayUsingComparator:(MutVoidPtr)comparator {
+    let new: id = msg![env; this mutableCopy];
+    () = msg![env; new sortUsingComparator:comparator];
+    let new_immutable: id = msg![env; new copy];
+    release(env, new);
+    autorelease(env, new_immutable)
 }
 
 - (id)sortedArrayUsingSelector:(SEL)comparator {
@@ -604,6 +656,29 @@ pub const CLASSES: ClassExports = objc_classes! {
         &mut |(env, array), l, r| {
             let (l, r): (usize, usize) = (l.try_into().unwrap(), r.try_into().unwrap());
             comparator.call_from_host(env, (array[l], array[r], context))
+        },
+        &mut |(_, array), l, r| {
+            let (l, r): (usize, usize) = (l.try_into().unwrap(), r.try_into().unwrap());
+            array.swap(l, r);
+        },
+    );
+    let (env, _) = user_data;
+    env.objc.borrow_mut::<ArrayHostObject>(this).array = array;
+}
+
+- (())sortUsingComparator:(MutVoidPtr)comparator {
+    let function = block_function(env, comparator);
+    let host_object: &mut ArrayHostObject = env.objc.borrow_mut(this);
+    let mut array = std::mem::take(&mut host_object.array);
+    let len = array.len().try_into().unwrap();
+    let mut user_data = (env, &mut array);
+    qsort_generic(
+        &mut user_data,
+        len,
+        &mut |(env, array), l, r| {
+            let (l, r): (usize, usize) = (l.try_into().unwrap(), r.try_into().unwrap());
+            let res: NSComparisonResult = function.call_from_host(env, (comparator, array[l], array[r]));
+            res
         },
         &mut |(_, array), l, r| {
             let (l, r): (usize, usize) = (l.try_into().unwrap(), r.try_into().unwrap());

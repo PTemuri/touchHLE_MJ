@@ -115,4 +115,16 @@ pub const CONSTANTS: ConstantExports = &[
         "_AVAudioSessionCategoryAudioProcessing",
         HostConstant::NSString(AVAudioSessionCategoryAudioProcessing),
     ),
+    (
+        "_AVAudioSessionInterruptionNotification",
+        HostConstant::NSString("AVAudioSessionInterruptionNotification"),
+    ),
+    (
+        "_AVAudioSessionInterruptionOptionKey",
+        HostConstant::NSString("AVAudioSessionInterruptionOptionKey"),
+    ),
+    (
+        "_AVAudioSessionInterruptionTypeKey",
+        HostConstant::NSString("AVAudioSessionInterruptionTypeKey"),
+    ),
 ];

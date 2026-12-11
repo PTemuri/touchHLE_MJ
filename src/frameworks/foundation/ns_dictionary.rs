@@ -26,7 +26,8 @@ use crate::frameworks::foundation::ns_keyed_archiver::{
     encode_object, get_value_to_encode_for_current_key,
 };
 use crate::fs::GuestPath;
-use crate::mem::{ConstPtr, MutPtr, Ptr, SafeRead};
+use crate::libc::blocks::block_function;
+use crate::mem::{ConstPtr, MutPtr, MutVoidPtr, Ptr, SafeRead};
 use crate::objc::{
     autorelease, id, msg, msg_class, msg_send, nil, objc_classes, release, retain, Class,
     ClassExports, HostObject, NSZonePtr, SEL,
@@ -297,10 +298,14 @@ pub fn init_with_objects_and_keys(
     first_object: id,
     mut va_args: VaList,
 ) -> id {
+    let mut host_object = <DictionaryHostObject as Default>::default();
+    if first_object == nil {
+        *env.objc.borrow_mut(this) = host_object;
+        return this;
+    }
+
     let first_key: id = va_args.next(env);
     assert!(first_key != nil); // TODO: raise proper exception
-
-    let mut host_object = <DictionaryHostObject as Default>::default();
     host_object.insert(env, first_key, first_object, /* copy_key: */ true);
 
     loop {
@@ -319,14 +324,25 @@ pub fn init_with_objects_and_keys(
 }
 
 /// Helper function to share `initWithDictionary:` implementations
-fn init_with_dictionary_common(env: &mut Environment, this: id, other_dict: id) -> id {
+fn init_with_dictionary_common(
+    env: &mut Environment,
+    this: id,
+    other_dict: id,
+    copy_items: bool,
+) -> id {
     let other_host_object: DictionaryHostObject = std::mem::take(env.objc.borrow_mut(other_dict));
 
     let mut host_object = <DictionaryHostObject as Default>::default();
 
     for key in other_host_object.iter_keys() {
         let object = other_host_object.lookup(env, key);
-        host_object.insert(env, key, object, /* copy_key: */ true);
+        if copy_items {
+            let copy: id = msg![env; object copy];
+            host_object.insert(env, key, copy, /* copy_key: */ true);
+            release(env, copy);
+        } else {
+            host_object.insert(env, key, object, /* copy_key: */ true);
+        }
     }
 
     *env.objc.borrow_mut(this) = host_object;
@@ -404,7 +420,10 @@ pub const CLASSES: ClassExports = objc_classes! {
 + (id)dictionaryWithObject:(id)object forKey:(id)key {
     assert_ne!(key, nil); // TODO: raise proper exception
 
-    let new_dict = dict_from_keys_and_objects(env, &[(key, object)]);
+    let new_dict: id = msg![env; this alloc];
+    let mut host_object = <DictionaryHostObject as Default>::default();
+    host_object.insert(env, key, object, /* copy_key: */ true);
+    *env.objc.borrow_mut(new_dict) = host_object;
     autorelease(env, new_dict)
 }
 
@@ -437,6 +456,40 @@ pub const CLASSES: ClassExports = objc_classes! {
     let new_dict: id = msg![env; this alloc];
     let new_dict: id = msg![env; new_dict initWithDictionary:dict];
     autorelease(env, new_dict)
+}
+
+- (id)allValues {
+    let keys: id = msg![env; this allKeys];
+    let keys = env.objc.borrow::<ArrayHostObject>(keys).array.clone();
+    let values = keys
+        .into_iter()
+        .map(|key| {
+            let value: id = msg![env; this objectForKey:key];
+            retain(env, value)
+        })
+        .collect();
+    let values = ns_array::from_vec(env, values);
+    autorelease(env, values)
+}
+
+- (())enumerateKeysAndObjectsUsingBlock:(MutVoidPtr)block {
+    () = msg![env; this enumerateKeysAndObjectsWithOptions:0u32 usingBlock:block];
+}
+
+- (())enumerateKeysAndObjectsWithOptions:(NSUInteger)_options
+                              usingBlock:(MutVoidPtr)block {
+    let keys: id = msg![env; this allKeys];
+    let keys = env.objc.borrow::<ArrayHostObject>(keys).array.clone();
+    let function = block_function(env, block);
+    let stop = env.mem.alloc_and_write(false);
+    for key in keys {
+        let object: id = msg![env; this objectForKey:key];
+        () = function.call_from_host(env, (block, key, object, stop));
+        if env.mem.read(stop) {
+            break;
+        }
+    }
+    env.mem.free(stop.cast());
 }
 
 - (id)init {
@@ -648,7 +701,12 @@ pub const CLASSES: ClassExports = objc_classes! {
 }
 
 - (id)initWithDictionary:(id)dictionary {
-    init_with_dictionary_common(env, this, dictionary)
+    init_with_dictionary_common(env, this, dictionary, false)
+}
+
+- (id)initWithDictionary:(id)dictionary
+               copyItems:(bool)copy_items {
+    init_with_dictionary_common(env, this, dictionary, copy_items)
 }
 
 - (id)initWithObjects:(id)objects //NSArray *
@@ -739,7 +797,12 @@ pub const CLASSES: ClassExports = objc_classes! {
 }
 
 - (id)initWithDictionary:(id)dictionary {
-    init_with_dictionary_common(env, this, dictionary)
+    init_with_dictionary_common(env, this, dictionary, false)
+}
+
+- (id)initWithDictionary:(id)dictionary
+               copyItems:(bool)copy_items {
+    init_with_dictionary_common(env, this, dictionary, copy_items)
 }
 
 - (id)init {

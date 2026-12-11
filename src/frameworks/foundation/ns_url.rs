@@ -34,6 +34,49 @@ enum NSURLHostObject {
 }
 impl HostObject for NSURLHostObject {}
 
+/// The host and port of a URL like `scheme://user@host:port/path`.
+fn url_host_and_port(url: &str) -> Option<(&str, Option<i32>)> {
+    let (_, rest) = url.split_once("://")?;
+    let authority = rest.split(['/', '?', '#']).next().unwrap();
+    let host_and_port = authority
+        .rsplit_once('@')
+        .map_or(authority, |(_, host)| host);
+    let (host, port) = match host_and_port.strip_prefix('[') {
+        Some(ipv6) => {
+            let (host, after) = ipv6.split_once(']')?;
+            (host, after.strip_prefix(':'))
+        }
+        None => match host_and_port.split_once(':') {
+            Some((host, port)) => (host, Some(port)),
+            None => (host_and_port, None),
+        },
+    };
+    if host.is_empty() {
+        return None;
+    }
+    Some((host, port.and_then(|port| port.parse().ok())))
+}
+
+/// The `user:password` part of a URL like `scheme://user:password@host/path`.
+fn url_user_info(url: &str) -> Option<&str> {
+    let (_, rest) = url.split_once("://")?;
+    let authority = rest.split(['/', '?', '#']).next().unwrap();
+    authority.rsplit_once('@').map(|(user_info, _)| user_info)
+}
+
+/// A part of a non-file URL as a new string, or nil.
+fn url_part(env: &mut Environment, url: id, part: impl Fn(&str) -> Option<&str>) -> id {
+    let NSURLHostObject::OtherURL { ns_string } = *env.objc.borrow(url) else {
+        return nil;
+    };
+    let string = to_rust_string(env, ns_string);
+    let Some(part) = part(&string) else {
+        return nil;
+    };
+    let part = from_rust_string(env, part.to_string());
+    autorelease(env, part)
+}
+
 fn url_path(url: &str) -> &str {
     let end = url.find(['?', '#']).unwrap_or(url.len());
     let url = &url[..end];
@@ -181,6 +224,76 @@ pub const CLASSES: ClassExports = objc_classes! {
 - (id)relativePath {
     // FIXME: don't assume URL is already absolute
     msg![env; this path]
+}
+
+- (id)scheme {
+    match *env.objc.borrow(this) {
+        NSURLHostObject::FileURL { .. } => get_static_str(env, "file"),
+        NSURLHostObject::OtherURL { ns_string } => {
+            let url = to_rust_string(env, ns_string);
+            let Some((scheme, _)) = url.split_once(':') else {
+                return nil;
+            };
+            let scheme = from_rust_string(env, scheme.to_string());
+            autorelease(env, scheme)
+        },
+    }
+}
+
+- (id)host {
+    let NSURLHostObject::OtherURL { ns_string } = *env.objc.borrow(this) else {
+        return nil;
+    };
+    let url = to_rust_string(env, ns_string);
+    let Some((host, _)) = url_host_and_port(&url) else {
+        return nil;
+    };
+    let host = from_rust_string(env, host.to_string());
+    autorelease(env, host)
+}
+
+- (id)port { // NSNumber *
+    let NSURLHostObject::OtherURL { ns_string } = *env.objc.borrow(this) else {
+        return nil;
+    };
+    let url = to_rust_string(env, ns_string);
+    let Some((_, Some(port))) = url_host_and_port(&url) else {
+        return nil;
+    };
+    msg_class![env; NSNumber numberWithInt:port]
+}
+
+- (id)query {
+    url_part(env, this, |url| {
+        let before_fragment = url.split('#').next().unwrap();
+        before_fragment.split_once('?').map(|(_, query)| query)
+    })
+}
+
+- (id)fragment {
+    url_part(env, this, |url| url.split_once('#').map(|(_, fragment)| fragment))
+}
+
+- (id)user {
+    url_part(env, this, |url| url_user_info(url).map(|info| info.split(':').next().unwrap()))
+}
+
+- (id)password {
+    url_part(env, this, |url| url_user_info(url)?.split_once(':').map(|(_, password)| password))
+}
+
+- (id)resourceSpecifier {
+    url_part(env, this, |url| url.split_once(':').map(|(_, rest)| rest))
+}
+
+- (id)lastPathComponent {
+    let path: id = msg![env; this path];
+    msg![env; path lastPathComponent]
+}
+
+- (id)pathExtension {
+    let path: id = msg![env; this path];
+    msg![env; path pathExtension]
 }
 
 - (id)absoluteString {

@@ -193,6 +193,17 @@ pub const CLASSES: ClassExports = objc_classes! {
     true
 }
 
+// Apps ask this to find other installed apps by their URL schemes. None are
+// installed, so only web addresses can be opened.
+- (bool)canOpenURL:(id)url { // NSURL
+    let scheme: id = msg![env; url scheme];
+    if scheme == nil {
+        return false;
+    }
+    let scheme = ns_string::to_rust_string(env, scheme).to_ascii_lowercase();
+    scheme == "http" || scheme == "https"
+}
+
 - (bool)openURL:(id)url { // NSURL
     let ns_string = msg![env; url absoluteString];
     let url_string = ns_string::to_rust_string(env, ns_string);
@@ -252,6 +263,11 @@ pub const CLASSES: ClassExports = objc_classes! {
     }
     let windows = ns_array::from_vec(env, windows);
     autorelease(env, windows)
+}
+
+// Push notifications are never registered, so none are enabled.
+- (UIRemoteNotificationType)enabledRemoteNotificationTypes {
+    0
 }
 
 - (())registerForRemoteNotificationTypes:(UIRemoteNotificationType)types {
@@ -615,6 +631,14 @@ pub const CONSTANTS: ConstantExports = &[
     (
         "_UIApplicationLaunchOptionsRemoteNotificationKey",
         HostConstant::NSString(UIApplicationLaunchOptionsRemoteNotificationKey),
+    ),
+    (
+        "_UIApplicationDidChangeStatusBarOrientationNotification",
+        HostConstant::NSString("UIApplicationDidChangeStatusBarOrientationNotification"),
+    ),
+    (
+        "_UIApplicationWillChangeStatusBarOrientationNotification",
+        HostConstant::NSString("UIApplicationWillChangeStatusBarOrientationNotification"),
     ),
 ];
 

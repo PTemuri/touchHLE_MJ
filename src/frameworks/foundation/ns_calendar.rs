@@ -99,6 +99,42 @@ pub const CLASSES: ClassExports = objc_classes! {
     msg_class![env; NSDate dateWithTimeIntervalSinceReferenceDate:time_interval]
 }
 
+- (id)dateByAddingComponents:(id)components // NSDateComponents *
+                      toDate:(id)date // NSDate *
+                     options:(NSUInteger)_options {
+    let add = *env.objc.borrow::<NSDateComponentsHostObject>(components);
+    let time_interval: NSTimeInterval = msg![env; date timeIntervalSince1970];
+    let whole_seconds = time_interval.floor();
+    let fraction = time_interval - whole_seconds;
+    let tm = timestamp_to_calendar_date(whole_seconds as _);
+
+    let months = NSInteger::from(tm.tm_year + 1900) * 12
+        + NSInteger::from(tm.tm_mon)
+        + component_or(add.year, 0) * 12
+        + component_or(add.month, 0);
+    let month_start = |months: NSInteger| {
+        i64::from(calendar_date_to_timestamp(tm::from(
+            months.div_euclid(12).try_into().unwrap(),
+            (months.rem_euclid(12) + 1).try_into().unwrap(),
+            1,
+            0,
+            0,
+            0,
+        )))
+    };
+    let start = month_start(months);
+    let days_in_month = (month_start(months + 1) - start) / 86400;
+    let day = i64::from(tm.tm_mday).min(days_in_month);
+
+    let timestamp = start
+        + (day - 1 + i64::from(component_or(add.day, 0))) * 86400
+        + i64::from(tm.tm_hour + component_or(add.hour, 0)) * 3600
+        + i64::from(tm.tm_min + component_or(add.minute, 0)) * 60
+        + i64::from(tm.tm_sec + component_or(add.second, 0));
+    let time_interval = timestamp as NSTimeInterval + fraction;
+    msg_class![env; NSDate dateWithTimeIntervalSince1970:time_interval]
+}
+
 - (id)components:(NSCalendarUnit)units
         fromDate:(id)date { // NSDate *
     let time_interval: NSTimeInterval = msg![env; date timeIntervalSince1970];

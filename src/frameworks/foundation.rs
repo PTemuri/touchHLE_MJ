@@ -56,6 +56,7 @@ pub mod ns_string;
 pub mod ns_thread;
 pub mod ns_time_zone;
 pub mod ns_timer;
+pub mod ns_ubiquitous_key_value_store;
 pub mod ns_url;
 pub mod ns_url_connection;
 pub mod ns_url_request;
@@ -93,6 +94,7 @@ pub const DYLIB: crate::dyld::HostDylib = crate::dyld::HostDylib {
         ns_notification::CLASSES,
         ns_notification_center::CLASSES,
         ns_null::CLASSES,
+        ns_ubiquitous_key_value_store::CLASSES,
         ns_number_formatter::CLASSES,
         ns_operation::CLASSES,
         ns_method_signature::CLASSES,
@@ -115,6 +117,7 @@ pub const DYLIB: crate::dyld::HostDylib = crate::dyld::HostDylib {
     ],
     constant_exports: &[
         ns_error::CONSTANTS,
+        ns_ubiquitous_key_value_store::CONSTANTS,
         ns_exception::CONSTANTS,
         ns_file_manager::CONSTANTS,
         ns_keyed_unarchiver::CONSTANTS,
@@ -185,6 +188,9 @@ fn NSStringFromRange(env: &mut Environment, range: NSRange) -> id {
     let string = format!("{{{loc}, {len}}}");
     ns_string::from_rust_string(env, string)
 }
+
+/// `NSEnumerationOptions`
+pub const NSEnumerationReverse: NSUInteger = 1 << 1;
 
 pub type NSComparisonResult = NSInteger;
 pub const NSOrderedAscending: NSComparisonResult = -1;
