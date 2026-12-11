@@ -169,3 +169,18 @@ Done in December 2026. The game's alerts now show as Android dialogs, so purchas
 * A list of known issues, written at the end of the stage.
 
 Finished when every character and world of each version can be had by playing, the widget is swiped, the live score server keeps achievements, the leaderboards screen draws cleanly, and the three lists are under `dev-docs`.
+
+## 13. Multiplayer and remote play
+
+Mega Jump has a two-player mode and, from 12.0.0 on, "Use as remote" and "Use as display", where one device shows the game and another steers it. Both are built on GameKit: `GKSession` for devices near each other, and `GKMatch` with Game Center's matchmaking for play over the internet. touchHLE has neither, so these entries only say that they are not available.
+
+In this order:
+
+1. Find out how the game uses them: which messages the two sides exchange, in which versions, and whether both sides must run the same version. Write it down under `dev-docs`.
+2. Nearby play: a `GKSession` that finds another touchHLE on the same network and carries the game's data over an ordinary network connection, with no server. "Use as remote" and "Use as display" first, then the two-player mode.
+3. Research where to host a service for matches over the internet. The score server answers one request at a time and keeps no connection open, so it is not a fit as it stands. Compare what its present host offers for long-lived connections with other hosts: price, limits and what happens when a limit is reached, latency, how much there is to run, and whether players can host it themselves. Write the result up with a recommendation before anything is built.
+4. Play over the internet: `GKMatch` and the matchmaking screen on top of the chosen service: pairing two players, invitations by player name, and relaying the game's data.
+
+Out of scope: a game in touchHLE playing against the game on a real iPhone or iPad.
+
+Finished when two devices running touchHLE_MJ on one network can use one as the display and the other as the remote, and can play a two-player round against each other; the hosting research is written up; and, if the research finds a host worth using, two devices on different networks can be paired and play a round.
