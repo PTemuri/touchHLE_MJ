@@ -42,6 +42,8 @@ CPU time fell by between a fifth and a third. The "after" numbers are from the f
 
 With `--zombie-objects` all four rounds replay to the same end with no messages to freed objects, using 84.3, 67.0, 68.2 and 64.8 s of CPU time (2.0.2, 2.0.7, 12.0.0, 16.0.3).
 
+17.0.4 was added in stage 9, on the build that made it playable: 6780 frames in 115.0–115.1 s, 17.0 ms on average, 18.9–19.2 ms at the 95th percentile, longest 908–938 ms, 76.8–78.6 s of CPU time (three replays).
+
 ## Where the time went
 
 A 60-second profile of the 16.0.3 round, starting after loading, sampled at 1000 Hz:

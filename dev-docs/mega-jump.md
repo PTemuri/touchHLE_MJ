@@ -14,11 +14,11 @@ All builds are unencrypted. Testing was done with the Android build of this bran
 | 12.0.0 | 3.0 | 4.2 | armv6 | `1e44cf3c4f37e2788d23cdb10f70c98b` | Playable |
 | 16.0.2 | 3.0 | 5.0 | armv6 | `9933e2275d0fbf970a4e37e7f1b11519` | Playable |
 | 16.0.3 | 3.0 | 5.1 | armv6 | `22e960b042d2b54ee4c173c947e812c7` | Playable |
-| 17.0.4 | 4.3 | 6.0 | armv7 | `c83e7cc0e5e7cfcdd93ee31a615af93c` | Does not start |
+| 17.0.4 | 4.3 | 6.0 | armv7 | `c83e7cc0e5e7cfcdd93ee31a615af93c` | Playable |
 | 20.0.0 | 4.3 | 6.1 | armv7 | `a43996e5fde2851af1867b5bcab09df4` | Does not start |
 | 21.0.4 | 5.0 | 8.3 | armv7 | `af5bdf67c2465352066c433a1404028c` | Does not start |
 
-2.0.2, 2.0.7, 12.0.0 and 16.0.3 each have a recorded round in `tests/mega-jump-recordings` that replays to the same Game Over screen every time ([replays.md](replays.md)). Their frame-time and CPU baselines are in [performance.md](performance.md).
+2.0.2, 2.0.7, 12.0.0, 16.0.3 and 17.0.4 each have a recorded round in `tests/mega-jump-recordings` that replays to the same Game Over screen every time ([replays.md](replays.md)). Their frame-time and CPU baselines are in [performance.md](performance.md).
 
 What "Playable" covers:
 
@@ -28,6 +28,7 @@ What "Playable" covers:
 * 12.0.0: first-launch feature screen, main menu, settings bar, store, stage select, several rounds in a row and the Game Over screen. High scores persist between launches.
 * 16.0.2: main menu, stage select with the worlds and stages from the bundled catalog, the how-to-play screen, seven rounds in a row, the Game Over screen with coins, high score and weekly rank, and the store pages. The catalog and the high score persist between launches.
 * 16.0.3: main menu, settings bar, store pages, help, news, stage select with its world and stage arrows, the how-to-play screen, a full round and the Game Over screen. It differs from 16.0.2 by an added video-advertising SDK and two purchase dialogs.
+* 17.0.4: main menu, stage select, the how-to-play screen, a full round and the Game Over screen.
 
 Remaining problems:
 
@@ -36,14 +37,13 @@ Remaining problems:
 * The Facebook, Twitter and YouTube buttons open the link in the device's browser and end the game, which is how touchHLE treats every link an app opens.
 * Sound is a little rough. Sound and tilt control were checked by a person on 11 December 2026 and both work.
 * 16.0.2: after a crash that interrupted the end of a round, the next three launches crashed at the same point with a message sent to a freed object. It stopped once a round completed, and has not happened again in seventeen rounds, including on a fresh save.
-* 17.0.4, 20.0.0: built with ARC. They stop at the first call to `objc_release`.
-* 21.0.4: stops at the first call to `dispatch_once`.
-* 17.0.4 and later need the ARC runtime functions and more of Grand Central Dispatch than exists in touchHLE. The blocks runtime and `dispatch_async` to the main queue were added for the leaderboards; `dispatch_once`, other queues and the `objc_retain` family are still missing.
+* 17.0.4: the weekly rank on the Game Over screen invites the player to log in to Game Center. Nothing happens when it is left alone.
+* 20.0.0 and 21.0.4 do not start yet.
 
 ## Behaviour
 
 * The game runs as if the device were offline. HTTP requests fail with an error and socket connections stay pending, so no network traffic leaves the device. The one exception is the score server of [online.md](online.md), if you set one.
-* OpenFeint, Facebook, Tapjoy, ShareKit, PlayHaven and Flurry are replaced by fake classes. Achievements, sharing and promotional screens do nothing. Leaderboards do nothing either unless a score server is set.
+* OpenFeint, Facebook, Tapjoy, ShareKit, PlayHaven, Flurry, Crittercism and Vungle are replaced by fake classes, and `NSClassFromString` reports Google's AdMob classes as absent. Achievements, sharing and promotional screens do nothing. Leaderboards do nothing either unless a score server is set.
 * 16.0.2 takes its list of worlds, stages and characters from the catalog of OpenFeint's store add-on (`OFXStore`). That add-on is real code in the app and is started when the game initialises OpenFeint. It reads the catalog from `ofx_offline_config.zip` inside the app bundle, so no network is involved. Price lookups through StoreKit fail as they do on an offline device, and nothing can be bought.
 * Each version of an app has its own sandbox directory, named after the bundle identifier and the version (`com.getsetgames.megajump_16.0.2`), so builds installed side by side keep separate saves. If a directory named after the bundle identifier alone exists from an earlier touchHLE, its documents and library are copied into the new directory the first time a version runs.
 * Keychain items are kept in `Library/Keychains/touchHLE_keychain.plist` inside the app's sandbox. OpenFeint stores the keys of its encrypted save files there.
@@ -156,3 +156,28 @@ Third-party SDKs:
 
 * OpenFeint service classes (`OF…Service`), ShareKit (`SHK…`) and PlayHaven (`PH…`, `PlayHaven`) are replaced by fake classes, like the SDKs touchHLE already handles this way.
 * When an app initialises the faked `OpenFeint` class, the `OFXStore` add-on is initialised with the same settings if the app contains it.
+* The `Crittercism` crash reporter and Vungle's `VGVunglePub` are replaced by fake classes. Only their entry classes are faked: the rest of each SDK stays in the app, unused.
+* `NSClassFromString` returns nil for `GADRequest` and `GADAdView`, which 17.0.4 looks for to find out whether AdMob is linked in.
+
+Runtime for 17.0.4 and later (built with ARC, the stack protector and Grand Central Dispatch):
+
+* ARC: `objc_retain`, `objc_release`, `objc_autorelease`, `objc_retainAutorelease`, `objc_autoreleaseReturnValue`, `objc_retainAutoreleaseReturnValue`, `objc_retainAutoreleasedReturnValue`, `objc_retainBlock`, `objc_storeStrong`.
+* `___stack_chk_guard` and `__stack_chk_fail`.
+* Grand Central Dispatch in `src/libc/dispatch.rs`: the main and global queues, created queues and their labels, `dispatch_async`, `dispatch_sync`, `dispatch_after` and their `_f` forms, `dispatch_once`, `dispatch_time`, and groups (`create`, `enter`, `leave`, `async`, `notify`, `wait`). Every queue runs its work on the main thread: asynchronous work on a later turn of the main run loop, in order, and `dispatch_sync` at once. `dispatch_group_wait` runs the group's waiting work itself rather than block the only thread that could run it.
+* Blocks given to Foundation and UIKit: `enumerateObjectsUsingBlock:`, `enumerateObjectsWithOptions:usingBlock:`, `indexOfObjectPassingTest:`, `sortedArrayUsingComparator:` and `sortUsingComparator:` on arrays, `enumerateKeysAndObjectsUsingBlock:` on dictionaries, and UIView's `animateWithDuration:` methods, which animate as `beginAnimations:` does and run the completion block when the animation's time is up.
+* CommonCrypto: `CCHmacInit`, `CCHmacUpdate` and `CCHmacFinal`, HMAC with SHA-256, SHA-384 and SHA-512, and `CC_SHA512`.
+* AdSupport's `ASIdentifierManager` (no shared manager), `NSUbiquitousKeyValueStore` (no default store, so apps fall back to their local settings), `-[UIDevice identifierForVendor]` (nil, as iOS documents for a device that is not ready), `-[UIApplication canOpenURL:]` (only web addresses) and `enabledRemoteNotificationTypes` (none).
+* `setxattr` does nothing and reports success; apps use it to keep files out of iCloud backups. `statfs` answers for any existing path, not only for the Documents folder. `if_nametoindex` finds no interfaces.
+* Constants the later builds link against: notification names and keys of UIKit, AVFoundation, Media Player, Foundation and the iCloud store, `kCAGravityResize`, `kCLLocationAccuracyHundredMeters`, `UIScrollViewDecelerationRateNormal` and `Fast`, and StoreKit's `SKStoreProductParameterITunesItemIdentifier`.
+
+Foundation, found through 17.0.4:
+
+* `-[NSString dataUsingEncoding:]` no longer counts the C string terminator as part of the data. The JSON parser in 17.0.4 rejected the store catalog because of that extra byte, so the stage select never opened.
+* `-[NSMutableString appendString:]` appends in place. Building the store catalog's 168 KB checksum text one piece at a time used to copy the whole string on every append, and the copies used several gigabytes before Android killed the app.
+* `dictionaryWithObjectsAndKeys:` with nil as the first object gives an empty dictionary, and `+[NSMutableDictionary dictionaryWithObject:forKey:]` gives a mutable one.
+* `-[NSUserDefaults setObject:forKey:]` with nil removes the value, and key-value coding passes nil to an object setter.
+* `initWithDictionary:copyItems:`, `allValues`, `+[NSCharacterSet decimalDigitCharacterSet]`, `-[NSCalendar dateByAddingComponents:toDate:options:]`, `-[NSLocale displayNameForKey:value:]` (nil), and locale identifiers with a country and variants (`en_US_POSIX`).
+* `NSURL`: `scheme`, `host`, `port`, `query`, `fragment`, `user`, `password`, `resourceSpecifier`, `lastPathComponent` and `pathExtension`.
+* `CFNumber` handles 64-bit integers, doubles, and the `long`, `CFIndex`, `NSInteger` and `CGFloat` types. `CFStringGetFastestEncoding` answers UTF-8.
+* `UIImage` initialisers return nil for missing or undecodable data.
+* `NSURLConnection` with a request gives a connection that never finishes, as on a device that cannot reach the server, instead of nil.

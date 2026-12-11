@@ -23,9 +23,9 @@ Current state of each tested Mega Jump version. This table is kept up to date as
 | 12.0.0 | 3.0 | Playable | Menu, store, settings, stage select, repeated rounds, saved high scores |
 | 16.0.2 | 3.0 | Playable | Menu, stage select, store, repeated rounds, results screen |
 | 16.0.3 | 3.0 | Playable | Menu, stage select, full round, results screen |
-| 17.0.4 | 4.3 | Does not start | Needs the ARC runtime, blocks and Grand Central Dispatch (roadmap stage 9) |
-| 20.0.0 | 4.3 | Does not start | Needs the ARC runtime, blocks and Grand Central Dispatch (roadmap stage 9) |
-| 21.0.4 | 5.0 | Does not start | Needs the ARC runtime, blocks and Grand Central Dispatch (roadmap stage 9) |
+| 17.0.4 | 4.3 | Playable | Menu, stage select, full round, Game Over |
+| 20.0.0 | 4.3 | Does not start | In progress (roadmap stage 9) |
+| 21.0.4 | 5.0 | Does not start | In progress (roadmap stage 9) |
 
 [dev-docs/mega-jump.md](dev-docs/mega-jump.md) has the tested builds with their checksums, what works in each of them, and the full list of fixes.
 
