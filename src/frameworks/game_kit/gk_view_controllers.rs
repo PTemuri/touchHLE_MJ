@@ -327,13 +327,16 @@ fn request_board(env: &mut Environment, view_controller: id) {
     let Some(view_state) = state.view_controllers.get(&view_controller) else {
         return;
     };
-    let category = view_state.boards.get(view_state.board).cloned();
+    let Some(category) = view_state.boards.get(view_state.board).cloned() else {
+        show_entries(env, view_controller, Some((&[], None)));
+        return;
+    };
     let time_scope = view_state.time_scope;
+    let panel = view_state.panel;
+    set_title(env, view_controller, &board_title(&category));
 
-    let title = category
-        .as_deref()
-        .map_or("Leaderboard".to_string(), board_title);
-    set_title(env, view_controller, &title);
+    let bounds: CGRect = msg![env; panel bounds];
+    let visible_rows = ((bounds.size.height - 2.0 * PANEL_PADDING) / ROW_HEIGHT) as u32;
 
     retain(env, view_controller);
     super::start(
@@ -341,7 +344,7 @@ fn request_board(env: &mut Environment, view_controller: id) {
         Request::Board {
             category,
             scope: scope(time_scope.unwrap_or(GKLeaderboardTimeScopeAllTime)),
-            limit: super::gk_leaderboard::MAX_SCORES,
+            limit: visible_rows.max(1),
         },
         Pending::Show { view_controller },
     );
@@ -394,14 +397,18 @@ fn set_message(env: &mut Environment, view_controller: id, text: &str) {
 
 /// Fill the leaderboard screen with what the server listed, or say that it
 /// could not be reached.
-pub(super) fn show_entries(env: &mut Environment, view_controller: id, entries: Option<&[Entry]>) {
+pub(super) fn show_entries(
+    env: &mut Environment,
+    view_controller: id,
+    listing: Option<(&[Entry], Option<&Entry>)>,
+) {
     let Some(state) = super::state(env).view_controllers.get_mut(&view_controller) else {
         return;
     };
     for row in std::mem::take(&mut state.rows) {
         () = msg![env; row removeFromSuperview];
     }
-    let Some(entries) = entries else {
+    let Some((entries, own)) = listing else {
         set_message(
             env,
             view_controller,
@@ -422,8 +429,11 @@ pub(super) fn show_entries(env: &mut Environment, view_controller: id, entries: 
         .map_or(nil, |state| state.panel);
     let bounds: CGRect = msg![env; panel bounds];
     let visible_rows = ((bounds.size.height - 2.0 * PANEL_PADDING) / ROW_HEIGHT) as usize;
+    // The last row is given to the player's own score when that is not
+    // among the listed ones.
+    let listed = entries.iter().take(visible_rows - own.iter().len());
     let mut rows = Vec::new();
-    for (index, entry) in entries.iter().take(visible_rows).enumerate() {
+    for (index, entry) in listed.chain(own).enumerate() {
         let is_own = Some(&entry.player_id) == local_player_id.as_ref();
         let y = PANEL_PADDING + index as CGFloat * ROW_HEIGHT;
         if is_own {
@@ -447,7 +457,11 @@ pub(super) fn show_entries(env: &mut Environment, view_controller: id, entries: 
                 PANEL_PADDING + 4.0,
                 RANK_WIDTH - 4.0,
                 UITextAlignmentLeft,
-                entry.rank.to_string(),
+                if entry.rank > 0 {
+                    entry.rank.to_string()
+                } else {
+                    "–".to_string()
+                },
                 TITLE_COLOR,
             ),
             (

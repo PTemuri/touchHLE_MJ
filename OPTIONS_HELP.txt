@@ -274,9 +274,10 @@ Other options:
 
     --score-server=...
         Address of a touchHLE_MJ score server, for example
-        http://192.168.1.20:8787. With it, apps that use Game Center post
-        their scores to that server and show its leaderboards. Only plain
-        http is supported. Nothing else the app sends reaches the network.
+        https://scores.example.workers.dev or http://192.168.1.20:8787. With
+        it, apps that use Game Center or OpenFeint post their scores to that
+        server and show its leaderboards. Nothing else the app sends reaches
+        the network.
 
         The first time, the server gives this copy of touchHLE a player
         identity, which is kept in touchHLE_scores.json.

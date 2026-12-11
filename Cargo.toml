@@ -64,6 +64,8 @@ digest = "0.11.3"
 md-5 = "0.11.0"
 sha1 = "0.11.0"
 sha2 = "0.11.3"
+rustls = { version = "0.23", default-features = false, features = ["ring", "std", "tls12"] }
+webpki-roots = "1"
 encoding_rs = "0.8.44"
 # We currently use a fork of rust-sdl2 because we need a fix for Android builds
 # that's not upstream yet.

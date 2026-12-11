@@ -8,9 +8,10 @@
 //! Requests run on threads of their own, so that a slow or missing server
 //! never stalls the app. Replies are collected with [Client::poll].
 //!
-//! The protocol is plain HTTP with JSON bodies and is described in
-//! `dev-docs/online.md`. There is no TLS: this is for a server on the local
-//! network.
+//! The protocol is HTTP with JSON bodies and is described in
+//! `dev-docs/online.md`. A server on the local network is spoken to in the
+//! clear (`http://`); a public one over TLS (`https://`), checked against
+//! the certificate authorities that Mozilla trusts.
 
 use sha2::{Digest, Sha256};
 use std::collections::HashMap;
@@ -18,10 +19,11 @@ use std::io::{Read, Write};
 use std::net::{TcpStream, ToSocketAddrs};
 use std::path::PathBuf;
 use std::sync::mpsc::{channel, Receiver, Sender};
+use std::sync::{Arc, OnceLock};
 use std::time::{Duration, SystemTime, UNIX_EPOCH};
 
 const TIMEOUT: Duration = Duration::from_secs(8);
-const MAX_REPLY_BYTES: u64 = 1 << 20;
+const MAX_REPLY_BYTES: usize = 1 << 20;
 const IDENTITY_FILE: &str = "touchHLE_scores.json";
 
 /// What the server knows this install as.
@@ -61,10 +63,10 @@ pub enum Request {
     },
     /// The categories of this game version that have scores.
     Boards,
-    /// Without a category, the server lists the leaderboard of this game
-    /// version that was posted to most recently.
+    /// The top of a leaderboard, and this player's own score if it is not
+    /// among them.
     Board {
-        category: Option<String>,
+        category: String,
         scope: Scope,
         limit: u32,
     },
@@ -76,22 +78,29 @@ pub enum Reply {
     Renamed,
     Submitted,
     Boards(Vec<String>),
-    Board(Vec<Entry>),
+    /// The listed scores, and the player's own if it is not one of them.
+    /// That one has no rank.
+    Board(Vec<Entry>, Option<Entry>),
     Failed(String),
 }
 
 pub type Ticket = u64;
 
 struct Server {
+    secure: bool,
     host: String,
     port: u16,
     path_prefix: String,
 }
 
 fn parse_server(url: &str) -> Result<Server, String> {
-    let rest = url
-        .strip_prefix("http://")
-        .ok_or("the score server address must start with http://")?;
+    let (secure, rest) = if let Some(rest) = url.strip_prefix("https://") {
+        (true, rest)
+    } else if let Some(rest) = url.strip_prefix("http://") {
+        (false, rest)
+    } else {
+        return Err("the score server address must start with http:// or https://".to_string());
+    };
     let (authority, path) = rest.split_once('/').unwrap_or((rest, ""));
     let (host, port) = match authority.rsplit_once(':') {
         Some((host, port)) => (
@@ -99,12 +108,13 @@ fn parse_server(url: &str) -> Result<Server, String> {
             port.parse()
                 .map_err(|_| format!("{port:?} is not a port number"))?,
         ),
-        None => (authority, 80),
+        None => (authority, if secure { 443 } else { 80 }),
     };
     if host.is_empty() {
         return Err("the score server address has no host".to_string());
     }
     Ok(Server {
+        secure,
         host: host.to_string(),
         port,
         path_prefix: format!("/{}", path).trim_end_matches('/').to_string(),
@@ -382,6 +392,89 @@ fn percent_encode(text: &str) -> String {
         .collect()
 }
 
+fn tls_configuration() -> Arc<rustls::ClientConfig> {
+    static CONFIGURATION: OnceLock<Arc<rustls::ClientConfig>> = OnceLock::new();
+    CONFIGURATION
+        .get_or_init(|| {
+            let roots = rustls::RootCertStore {
+                roots: webpki_roots::TLS_SERVER_ROOTS.to_vec(),
+            };
+            // Deprecated in favour of a provider with post-quantum key
+            // exchange, which is much heavier to build for every platform.
+            #[allow(deprecated)]
+            let provider = Arc::new(rustls::crypto::ring::default_provider());
+            let configuration = rustls::ClientConfig::builder_with_provider(provider)
+                .with_safe_default_protocol_versions()
+                .unwrap()
+                .with_root_certificates(roots)
+                .with_no_client_auth();
+            Arc::new(configuration)
+        })
+        .clone()
+}
+
+/// Undo the chunked transfer encoding of a reply's body.
+fn decode_chunked(mut body: &[u8]) -> Option<Vec<u8>> {
+    let mut decoded = Vec::new();
+    loop {
+        let line_end = body.windows(2).position(|window| window == b"\r\n")?;
+        let size = std::str::from_utf8(&body[..line_end]).ok()?;
+        let size = usize::from_str_radix(size.split(';').next()?.trim(), 16).ok()?;
+        body = &body[line_end + 2..];
+        if size == 0 {
+            return Some(decoded);
+        }
+        decoded.extend_from_slice(body.get(..size)?);
+        body = body.get(size + 2..)?;
+    }
+}
+
+/// Split a whole HTTP reply into its status and its body.
+fn parse_reply(reply: &[u8]) -> Result<(u16, Vec<u8>), String> {
+    let header_end = reply
+        .windows(4)
+        .position(|window| window == b"\r\n\r\n")
+        .ok_or("the score server's reply is not HTTP")?;
+    let head = std::str::from_utf8(&reply[..header_end])
+        .map_err(|_| "the score server's reply is not HTTP")?;
+    let status = head
+        .split_whitespace()
+        .nth(1)
+        .and_then(|status| status.parse().ok())
+        .ok_or("the score server's reply has no status")?;
+    let body = &reply[header_end + 4..];
+    let chunked = head.lines().any(|line| {
+        let line = line.to_ascii_lowercase();
+        line.starts_with("transfer-encoding:") && line.contains("chunked")
+    });
+    let body = if chunked {
+        decode_chunked(body).ok_or("the score server's reply is cut short")?
+    } else {
+        body.to_vec()
+    };
+    Ok((status, body))
+}
+
+/// Send a request and read the reply until the server closes the connection.
+fn exchange_over(mut stream: impl Read + Write, request: &[u8]) -> Result<Vec<u8>, String> {
+    stream.write_all(request).map_err(|e| e.to_string())?;
+    let mut reply = Vec::new();
+    let mut buffer = [0u8; 4096];
+    loop {
+        match stream.read(&mut buffer) {
+            Ok(0) => break,
+            Ok(count) => reply.extend_from_slice(&buffer[..count]),
+            // Servers often close a TLS connection without saying goodbye.
+            Err(e) if e.kind() == std::io::ErrorKind::UnexpectedEof && !reply.is_empty() => break,
+            Err(e) => return Err(e.to_string()),
+        }
+        if reply.len() > MAX_REPLY_BYTES {
+            return Err("the score server's reply is too large".to_string());
+        }
+    }
+    Ok(reply)
+}
+
 /// One HTTP exchange. Returns the status and the body.
 fn exchange(
     server: &Server,
@@ -392,45 +485,38 @@ fn exchange(
 ) -> Result<(u16, Vec<u8>), String> {
     let address = (server.host.as_str(), server.port)
         .to_socket_addrs()
-        .map_err(|e| e.to_string())?
+        .map_err(|e| format!("the score server's address could not be found: {e}"))?
         .next()
         .ok_or("the score server's address could not be found")?;
-    let mut stream = TcpStream::connect_timeout(&address, TIMEOUT)
+    let stream = TcpStream::connect_timeout(&address, TIMEOUT)
         .map_err(|e| format!("the score server could not be reached: {e}"))?;
     stream.set_read_timeout(Some(TIMEOUT)).ok();
     stream.set_write_timeout(Some(TIMEOUT)).ok();
 
     let mut request = format!(
-        "{method} {}{path} HTTP/1.0\r\nHost: {}:{}\r\nContent-Type: application/json\r\nContent-Length: {}\r\n",
+        "{method} {}{path} HTTP/1.1\r\nHost: {}\r\nConnection: close\r\nUser-Agent: touchHLE_MJ\r\nContent-Type: application/json\r\nContent-Length: {}\r\n",
         server.path_prefix,
         server.host,
-        server.port,
         body.len()
     );
     for (name, value) in headers {
         request.push_str(&format!("{name}: {value}\r\n"));
     }
     request.push_str("\r\n");
-    stream
-        .write_all(request.as_bytes())
-        .and_then(|_| stream.write_all(body))
-        .map_err(|e| e.to_string())?;
+    let mut request = request.into_bytes();
+    request.extend_from_slice(body);
 
-    let mut reply = Vec::new();
-    stream
-        .take(MAX_REPLY_BYTES)
-        .read_to_end(&mut reply)
-        .map_err(|e| e.to_string())?;
-    let header_end = reply
-        .windows(4)
-        .position(|window| window == b"\r\n\r\n")
-        .ok_or("the score server's reply is not HTTP")?;
-    let status = std::str::from_utf8(&reply[..header_end])
-        .ok()
-        .and_then(|head| head.split_whitespace().nth(1))
-        .and_then(|status| status.parse().ok())
-        .ok_or("the score server's reply has no status")?;
-    Ok((status, reply.split_off(header_end + 4)))
+    let reply = if server.secure {
+        let name = rustls::pki_types::ServerName::try_from(server.host.clone())
+            .map_err(|_| "the score server's name is not valid for https")?;
+        let connection =
+            rustls::ClientConnection::new(tls_configuration(), name).map_err(|e| e.to_string())?;
+        exchange_over(rustls::StreamOwned::new(connection, stream), &request)
+            .map_err(|e| format!("the secure connection to the score server failed: {e}"))?
+    } else {
+        exchange_over(stream, &request)?
+    };
+    parse_reply(&reply)
 }
 
 fn json_exchange(
@@ -462,9 +548,7 @@ fn signed_exchange(
     identity: &Identity,
     path: &str,
     mut body: Vec<(&str, Json)>,
-    nonce: String,
 ) -> Result<Json, String> {
-    body.push(("nonce", text(&nonce)));
     body.push(("sent", number(now())));
     let body = object(&body).encode().into_bytes();
     let key = unhex(&identity.key).ok_or("the stored key for the score server is damaged")?;
@@ -599,7 +683,6 @@ impl Client {
         let game = self.game.clone();
         let version = self.version.clone();
         let player_name = self.player_name.clone();
-        let nonce = hex(&Sha256::digest(format!("{ticket} {} {server_url}", now()))[..12]);
         let sender = self.sender.clone();
         std::thread::spawn(move || {
             let reply = perform(
@@ -608,7 +691,6 @@ impl Client {
                 &game,
                 &version,
                 &player_name,
-                nonce,
                 request,
             )
             .unwrap_or_else(Reply::Failed);
@@ -629,11 +711,14 @@ fn perform(
     game: &str,
     version: &str,
     player_name: &str,
-    nonce: String,
     request: Request,
 ) -> Result<Reply, String> {
     let server = parse_server(server_url)?;
-    let identity = || identity.ok_or("this install is not registered with the score server");
+    let registered = || {
+        identity
+            .clone()
+            .ok_or("this install is not registered with the score server")
+    };
     match request {
         Request::Register => {
             let body = object(&[("name", text(player_name)), ("game", text(game))]).encode();
@@ -644,7 +729,7 @@ fn perform(
         }
         Request::Rename => {
             let body = vec![("name", text(player_name))];
-            signed_exchange(&server, &identity()?, "/v1/players/name", body, nonce)?;
+            signed_exchange(&server, &registered()?, "/v1/players/name", body)?;
             Ok(Reply::Renamed)
         }
         Request::Submit {
@@ -659,7 +744,7 @@ fn perform(
                 ("value", number(value)),
                 ("context", number(context)),
             ];
-            signed_exchange(&server, &identity()?, "/v1/scores", body, nonce)?;
+            signed_exchange(&server, &registered()?, "/v1/scores", body)?;
             Ok(Reply::Submitted)
         }
         Request::Boards => {
@@ -690,16 +775,27 @@ fn perform(
                 Scope::All => "all",
             };
             let mut path = format!(
-                "/v1/scores?game={}&version={}&scope={scope}&limit={limit}",
+                "/v1/scores?game={}&version={}&category={}&scope={scope}&limit={limit}",
                 percent_encode(game),
                 percent_encode(version),
+                percent_encode(&category),
             );
-            if let Some(category) = category {
-                path.push_str(&format!("&category={}", percent_encode(&category)));
+            if let Some(identity) = &identity {
+                path.push_str(&format!("&player={}", percent_encode(&identity.player_id)));
             }
             let reply = json_exchange(&server, "GET", &path, &[], &[])?;
+            let own = reply.get("own").and_then(|own| {
+                Some(Entry {
+                    rank: 0,
+                    player_id: own.string("player_id")?.to_string(),
+                    name: identity.as_ref()?.name.clone(),
+                    value: own.number("value")?,
+                    context: own.number("context").unwrap_or(0),
+                    time: own.number("time").unwrap_or(0.0),
+                })
+            });
             parse_board(&reply)
-                .map(Reply::Board)
+                .map(|entries| Reply::Board(entries, own))
                 .ok_or("the score server's list of scores could not be read".to_string())
         }
     }
@@ -738,8 +834,22 @@ mod tests {
             ),
             ("scores.example", 80, "/mj")
         );
-        assert!(parse_server("https://scores.example").is_err());
+        let server = parse_server("https://scores.example").unwrap();
+        assert_eq!((server.secure, server.port), (true, 443));
+        assert!(parse_server("ftp://scores.example").is_err());
         assert!(parse_server("http://host:port").is_err());
+    }
+
+    #[test]
+    fn test_parse_reply() {
+        let plain = b"HTTP/1.1 200 OK\r\nContent-Length: 2\r\n\r\n{}";
+        assert_eq!(parse_reply(plain), Ok((200, b"{}".to_vec())));
+        let chunked =
+            b"HTTP/1.1 429 Too Many\r\nTransfer-Encoding: chunked\r\n\r\n3\r\n{\"a\r\n4;x=y\r\n\":1}\r\n0\r\n\r\n";
+        assert_eq!(parse_reply(chunked), Ok((429, b"{\"a\":1}".to_vec())));
+        let cut_short = b"HTTP/1.1 200 OK\r\nTransfer-Encoding: chunked\r\n\r\n9\r\n{}";
+        assert!(parse_reply(cut_short).is_err());
+        assert!(parse_reply(b"not http").is_err());
     }
 
     #[test]

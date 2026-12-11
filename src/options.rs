@@ -274,8 +274,10 @@ impl Options {
         } else if arg == "--exit-after-replay" {
             self.exit_after_replay = true;
         } else if let Some(server) = arg.strip_prefix("--score-server=") {
-            if !server.starts_with("http://") {
-                return Err("The score server address must start with http://".to_string());
+            if !server.starts_with("http://") && !server.starts_with("https://") {
+                return Err(
+                    "The score server address must start with http:// or https://".to_string(),
+                );
             }
             self.score_server = Some(server.to_string());
         } else if let Some(name) = arg.strip_prefix("--player-name=") {

@@ -66,10 +66,17 @@ pub(super) fn scope(time_scope: GKLeaderboardTimeScope) -> Scope {
     }
 }
 
-/// Store what the server listed. Returns the scores in the leaderboard's
-/// range, an `NSArray*` the leaderboard owns, or `nil` if there are none,
-/// which is what apps get from Game Center for an empty leaderboard.
-pub(super) fn set_entries(env: &mut Environment, leaderboard: id, entries: &[Entry]) -> id {
+/// Store what the server listed: the top of the leaderboard and, if it is
+/// not among them, the local player's own score. Returns the scores in the
+/// leaderboard's range, an `NSArray*` the leaderboard owns, or `nil` if
+/// there are none, which is what apps get from Game Center for an empty
+/// leaderboard.
+pub(super) fn set_entries(
+    env: &mut Environment,
+    leaderboard: id,
+    entries: &[Entry],
+    own: Option<&Entry>,
+) -> id {
     let host_object = env.objc.borrow::<GKLeaderboardHostObject>(leaderboard);
     let category = host_object.category;
     let first_rank = host_object.range.location.max(1) as i64;
@@ -77,9 +84,12 @@ pub(super) fn set_entries(env: &mut Environment, leaderboard: id, entries: &[Ent
     let local_player_id = super::local_player_id(env);
 
     let mut scores = Vec::new();
-    let mut local_player_score = nil;
+    let mut local_player_score = match own {
+        Some(own) => new_score(env, own, category),
+        None => nil,
+    };
     for entry in entries {
-        if Some(&entry.player_id) == local_player_id.as_ref() {
+        if Some(&entry.player_id) == local_player_id.as_ref() && local_player_score == nil {
             local_player_score = new_score(env, entry, category);
         }
         if entry.rank >= first_rank && entry.rank < first_rank + rank_count {
@@ -184,26 +194,25 @@ pub const CLASSES: ClassExports = objc_classes! {
         super::defer(env, handler, vec![nil, error]);
         return;
     }
-    let &GKLeaderboardHostObject {
-        category,
-        time_scope,
-        ..
-    } = env.objc.borrow(this);
+    let host_object = env.objc.borrow::<GKLeaderboardHostObject>(this);
+    let category = host_object.category;
+    let time_scope = host_object.time_scope;
+    let last_rank = host_object.range.location.max(1) + host_object.range.length - 1;
     let category = super::string_or_none(env, category)
         .unwrap_or(DEFAULT_CATEGORY.to_string());
     super::state(env).last_category = Some(category.clone());
     env.objc.borrow_mut::<GKLeaderboardHostObject>(this).loading = true;
 
-    // The whole top of the list is asked for, so that the local player's
-    // score is found even when it lies outside the range.
+    // Only the ranks up to the end of the range are asked for. The server
+    // adds the local player's score if it lies beyond them.
     retain(env, this);
     let handler = blocks::block_copy(env, handler);
     super::start(
         env,
         Request::Board {
-            category: Some(category),
+            category,
             scope: scope(time_scope),
-            limit: MAX_SCORES,
+            limit: last_rank.clamp(1, MAX_SCORES),
         },
         Pending::Load {
             leaderboard: this,

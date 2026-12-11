@@ -385,9 +385,11 @@ pub fn handle_replies(env: &mut Environment) {
                 reply,
             ) => {
                 let (scores, error) = match reply {
-                    Reply::Board(entries) => {
+                    Reply::Board(entries, own) => {
                         remember_names(env, &entries);
-                        (gk_leaderboard::set_entries(env, leaderboard, &entries), nil)
+                        let scores =
+                            gk_leaderboard::set_entries(env, leaderboard, &entries, own.as_ref());
+                        (scores, nil)
                     }
                     _ => (nil, make_error(env, GKErrorCommunicationsFailure)),
                 };
@@ -404,14 +406,20 @@ pub fn handle_replies(env: &mut Environment) {
                 release(env, view_controller);
             }
             (Pending::Show { view_controller }, reply) => {
-                let entries = match reply {
-                    Reply::Board(entries) => {
+                let listing = match reply {
+                    Reply::Board(entries, own) => {
                         remember_names(env, &entries);
-                        Some(entries)
+                        Some((entries, own))
                     }
                     _ => None,
                 };
-                gk_view_controllers::show_entries(env, view_controller, entries.as_deref());
+                gk_view_controllers::show_entries(
+                    env,
+                    view_controller,
+                    listing
+                        .as_ref()
+                        .map(|(entries, own)| (entries.as_slice(), own.as_ref())),
+                );
                 release(env, view_controller);
             }
         }

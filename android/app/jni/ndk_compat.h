@@ -10,5 +10,9 @@
 // NDK r27 removed ALooper_pollAll(), which the SDL 2 revision bundled by
 // rust-sdl2 still calls. ALooper_pollOnce() is the replacement named by the
 // NDK, and the one newer SDL 2 releases use.
+//
+// The same flags reach assembly sources, which must not see C declarations.
+#ifndef __ASSEMBLER__
 #include <android/looper.h>
 #define ALooper_pollAll ALooper_pollOnce
+#endif
