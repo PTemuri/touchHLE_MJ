@@ -104,6 +104,14 @@ fun getTouchHLEVersionName(): String {
     return runTouchHLEVersionTool(/* wantBranding: */ false)
 }
 
+// The number of commits up to the one being built, so that every build made
+// later from this branch, and therefore every release, has a higher number.
+fun getVersionCode(): Int {
+    return providers.exec {
+        commandLine("git", "rev-list", "--count", "HEAD")
+    }.standardOutput.asText.get().trim().toInt()
+}
+
 fun join(prefix: String, separator: String, branding: String): String {
     return if (branding.isEmpty()) prefix else prefix + separator + branding
 }
@@ -128,6 +136,7 @@ android {
         manifestPlaceholders["icon"] = join("@drawable/icon", "_", branding.lowercase())
         buildConfigField("int", "APP_ICON", join("R.drawable.icon", "_", branding.lowercase()))
         versionName = join(getTouchHLEVersionName(), " ", branding)
+        versionCode = getVersionCode()
 
         minSdk = 21 // first version with AArch64
         targetSdk = 37

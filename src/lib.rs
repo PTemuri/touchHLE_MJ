@@ -143,6 +143,9 @@ Special options:
     --copyright
         Display copyright, authorship and license information.
 
+    --version
+        Display the version and stop.
+
     --info
         Print basic information about the app bundle without running the app.
 ";
@@ -155,8 +158,10 @@ pub fn main<T: Iterator<Item = String>>(mut args: T) -> Result<(), String> {
         VERSION,
     );
     echo!(
-        "{} is a fork of touchHLE for Mega Jump — {}",
+        "{} {} is a fork of touchHLE {} for Mega Jump — {}",
         FORK_NAME,
+        VERSION,
+        env!("CARGO_PKG_VERSION"),
         FORK_URL
     );
     if GITHUB_RUN_ID.is_some() && !branding().is_empty() {
@@ -196,6 +201,8 @@ pub fn main<T: Iterator<Item = String>>(mut args: T) -> Result<(), String> {
             return Ok(());
         } else if arg == "--copyright" {
             echo!("{}", licenses::get_text());
+            return Ok(());
+        } else if arg == "--version" {
             return Ok(());
         } else if arg == "--info" {
             just_info = true;

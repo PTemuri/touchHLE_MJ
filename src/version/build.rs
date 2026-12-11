@@ -17,13 +17,19 @@ pub fn main() {
 
     // Try to get the version using `git describe`, otherwise fall back to the
     // Cargo.toml version. This is used in main.rs
+    //
+    // Only release tags count: touchHLE's own (v0.3.0) and touchHLE_MJ's
+    // (v0.3.0-mj1). The roadmap's stage-N tags must not become the version.
 
     let toml_version = std::env::var("CARGO_PKG_VERSION").unwrap();
-    let version = Command::new("git").arg("describe").arg("--always").output();
+    let version = Command::new("git")
+        .args(["describe", "--always", "--tags", "--match", "v[0-9]*"])
+        .output();
     let version = match version.as_ref() {
         Ok(version) if version.status.success() => {
             rerun_if_changed(&workspace_root.join(".git/HEAD"));
             rerun_if_changed(&workspace_root.join(".git/refs"));
+            rerun_if_changed(&workspace_root.join(".git/packed-refs"));
             let git_version = std::str::from_utf8(&version.stdout)
                 .unwrap()
                 .trim_end()
