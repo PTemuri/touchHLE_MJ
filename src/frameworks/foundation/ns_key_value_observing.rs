@@ -6,16 +6,19 @@
 //! Key-value observing (`NSKeyValueObserving.h`).
 //!
 //! Observers hear of a change when the observed object announces it with
-//! `willChangeValueForKey:` and `didChangeValueForKey:`, and when one of its
-//! synthesized object properties is set through `objc_setProperty`. Other
-//! setters are not watched. Only key paths of one key are supported.
+//! `willChangeValueForKey:` and `didChangeValueForKey:`, when one of its
+//! synthesized object properties is set through `objc_setProperty`, and, as on
+//! iOS, when the app's own setter for the key (`setKey:`) is called. Only key
+//! paths of one key are supported.
 
 use super::ns_string;
 use super::NSUInteger;
 use crate::mem::MutVoidPtr;
-use crate::objc::{id, msg, msg_class, nil, release, retain};
+use crate::objc::{
+    id, msg, msg_class, nil, release, retain, send_from_registers, Class, ObjC, SEL,
+};
 use crate::Environment;
-use std::collections::HashMap;
+use std::collections::{HashMap, HashSet};
 
 type NSKeyValueObservingOptions = NSUInteger;
 const NSKeyValueObservingOptionNew: NSKeyValueObservingOptions = 1 << 0;
@@ -38,6 +41,78 @@ pub struct State {
     observations: HashMap<id, Vec<Observation>>,
     /// Old values saved by `willChangeValueForKey:`, retained.
     old_values: HashMap<(id, String), id>,
+    /// Setters of the app's classes that now tell observers, with their key.
+    watched_setters: HashMap<SEL, String>,
+    /// The classes whose setters were made to tell observers.
+    watched_classes: HashSet<(Class, SEL)>,
+    /// Calls of watched setters that have not returned yet. A setter that
+    /// calls its superclass's watched setter shows up twice.
+    setter_calls: Vec<(id, SEL)>,
+}
+
+static NOTIFYING_SETTER: fn(&mut Environment, id, SEL) = notifying_setter;
+
+/// Make the app's setter for `key`, in the class of `observed` or the
+/// superclass that implements it, tell observers when it is called.
+fn watch_setter(env: &mut Environment, observed: id, key: &str) {
+    let mut chars = key.chars();
+    let Some(first) = chars.next() else {
+        return;
+    };
+    let setter = format!("set{}{}:", first.to_uppercase(), chars.as_str());
+    let Some(sel) = env.objc.lookup_selector(&setter) else {
+        return;
+    };
+    let class = ObjC::read_isa(observed, &env.mem);
+    if let Some(class) = env
+        .objc
+        .wrap_bin_method_of(&mut env.mem, class, sel, &NOTIFYING_SETTER)
+    {
+        let state = state(env);
+        state.watched_setters.insert(sel, key.to_string());
+        state.watched_classes.insert((class, sel));
+    }
+}
+
+fn notifying_setter(env: &mut Environment, this: id, sel: SEL) {
+    let key = state(env).watched_setters[&sel].clone();
+    let depth = state(env)
+        .setter_calls
+        .iter()
+        .filter(|&&call| call == (this, sel))
+        .count();
+    let mut class = ObjC::read_isa(this, &env.mem);
+    let mut skip = depth;
+    let class = loop {
+        class = env.objc.class_implementing(class, sel).unwrap();
+        if state(env).watched_classes.contains(&(class, sel)) {
+            if skip == 0 {
+                break class;
+            }
+            skip -= 1;
+        }
+        class = env.objc.get_superclass(class);
+    };
+    let original =
+        ObjC::original_selector_name(env.objc.get_class_name(class), sel.as_str(&env.mem));
+    let original = env.objc.lookup_selector(&original).unwrap();
+
+    let regs = env.cpu.regs();
+    let arguments = [regs[2], regs[3]];
+    let notify = depth == 0 && is_observed(env, this, &key);
+    if notify {
+        will_change(env, this, &key);
+    }
+    state(env).setter_calls.push((this, sel));
+    let regs = env.cpu.regs_mut();
+    regs[0] = this.to_bits();
+    <SEL as crate::abi::GuestArg>::to_regs(original, &mut regs[1..2]);
+    regs[2..4].copy_from_slice(&arguments);
+    send_from_registers(env, false);
+    state(env).setter_calls.pop();
+    if notify {
+        did_change(env, this, &key);
+    }
 }
 
 fn state(env: &mut Environment) -> &mut State {
@@ -67,6 +142,7 @@ pub fn add_observer(
             options,
             context,
         });
+    watch_setter(env, observed, &key);
     if options & NSKeyValueObservingOptionInitial != 0 {
         let new: id = if options & NSKeyValueObservingOptionNew != 0 {
             msg![env; observed valueForKey:key_path]
@@ -170,9 +246,17 @@ pub fn will_change(env: &mut Environment, observed: id, key: &str) {
     if observations.is_empty() {
         return;
     }
-    let key_string = ns_string::from_rust_string(env, key.to_string());
-    let old: id = msg![env; observed valueForKey:key_string];
-    release(env, key_string);
+    let wants_old = observations
+        .iter()
+        .any(|&(_, options, _)| options & NSKeyValueObservingOptionOld != 0);
+    let old: id = if wants_old {
+        let key_string = ns_string::from_rust_string(env, key.to_string());
+        let old: id = msg![env; observed valueForKey:key_string];
+        release(env, key_string);
+        old
+    } else {
+        nil
+    };
     retain(env, old);
     if let Some(previous) = state(env)
         .old_values
@@ -199,9 +283,17 @@ pub fn did_change(env: &mut Environment, observed: id, key: &str) {
         .old_values
         .remove(&(observed, key.to_string()))
         .unwrap_or(nil);
-    let key_string = ns_string::from_rust_string(env, key.to_string());
-    let new: id = msg![env; observed valueForKey:key_string];
-    release(env, key_string);
+    let wants_new = observations
+        .iter()
+        .any(|&(_, options, _)| options & NSKeyValueObservingOptionNew != 0);
+    let new: id = if wants_new {
+        let key_string = ns_string::from_rust_string(env, key.to_string());
+        let new: id = msg![env; observed valueForKey:key_string];
+        release(env, key_string);
+        new
+    } else {
+        nil
+    };
     for (observer, options, context) in observations {
         notify_one(
             env, observed, observer, key, options, context, old, new, false,

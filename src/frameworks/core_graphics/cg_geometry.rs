@@ -277,11 +277,21 @@ fn CGRectContainsPoint(_env: &mut Environment, rect: CGRect, point: CGPoint) -> 
         && rect.origin.y + rect.size.height > point.y
 }
 
+/// Rectangles may have negative sizes; their edges are what count.
 fn CGRectIntersectsRect(_env: &mut Environment, rect1: CGRect, rect2: CGRect) -> bool {
-    rect1.origin.x.max(rect2.origin.x)
-        <= (rect1.origin.x + rect1.size.width).min(rect2.origin.x + rect2.size.width)
-        && rect1.origin.y.max(rect2.origin.y)
-            <= (rect1.origin.y + rect1.size.height).min(rect2.origin.y + rect2.size.height)
+    if rect1 == CGRectNull || rect2 == CGRectNull {
+        return false;
+    }
+    let (ax0, ax1, ay0, ay1) = edges(rect1);
+    let (bx0, bx1, by0, by1) = edges(rect2);
+    ax0.max(bx0) <= ax1.min(bx1) && ay0.max(by0) <= ay1.min(by1)
+}
+
+/// The left, right, bottom and top edges of a rectangle.
+fn edges(rect: CGRect) -> (CGFloat, CGFloat, CGFloat, CGFloat) {
+    let (x0, x1) = (rect.origin.x, rect.origin.x + rect.size.width);
+    let (y0, y1) = (rect.origin.y, rect.origin.y + rect.size.height);
+    (x0.min(x1), x0.max(x1), y0.min(y1), y0.max(y1))
 }
 
 pub(super) fn CGRectIntersection(_env: &mut Environment, rect1: CGRect, rect2: CGRect) -> CGRect {
@@ -367,11 +377,6 @@ fn CGRectIsEmpty(_env: &mut Environment, rect: CGRect) -> bool {
 
 /// Rectangles may have negative sizes; their edges are what count.
 fn CGRectContainsRect(_env: &mut Environment, outer: CGRect, inner: CGRect) -> bool {
-    let edges = |rect: CGRect| {
-        let (x0, x1) = (rect.origin.x, rect.origin.x + rect.size.width);
-        let (y0, y1) = (rect.origin.y, rect.origin.y + rect.size.height);
-        (x0.min(x1), x0.max(x1), y0.min(y1), y0.max(y1))
-    };
     let (ox0, ox1, oy0, oy1) = edges(outer);
     let (ix0, ix1, iy0, iy1) = edges(inner);
     ox0 <= ix0 && ix1 <= ox1 && oy0 <= iy0 && iy1 <= oy1

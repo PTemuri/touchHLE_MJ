@@ -579,6 +579,91 @@ impl ObjC {
         })
     }
 
+    /// Find a class of the app binary by name, if it has one.
+    pub fn get_bin_class(&self, name: &str, mem: &Mem) -> Option<Class> {
+        let class = self.get_class(name, false, mem)?;
+        self.get_host_object(class)?
+            .as_any()
+            .downcast_ref::<ClassHostObject>()?;
+        Some(class)
+    }
+
+    /// The selector under which [Self::wrap_bin_method] keeps the app's own
+    /// implementation of `selector` in the class `class_name`.
+    pub fn original_selector_name(class_name: &str, selector: &str) -> String {
+        format!("_touchHLE_original_{class_name}_{selector}")
+    }
+
+    /// Put a host implementation in place of a method that a class of the app
+    /// binary implements itself. The app's implementation stays callable under
+    /// the selector [Self::original_selector_name] gives. Returns [false] if
+    /// the class or method is not there.
+    pub fn wrap_bin_method(
+        &mut self,
+        mem: &mut Mem,
+        class_name: &str,
+        is_metaclass: bool,
+        selector: &str,
+        imp: &'static dyn HostIMP,
+    ) -> bool {
+        match (
+            self.get_class(class_name, is_metaclass, mem),
+            self.lookup_selector(selector),
+        ) {
+            (Some(class), Some(sel)) => self.wrap_bin_method_of(mem, class, sel, imp).is_some(),
+            _ => false,
+        }
+    }
+
+    /// The class in `class`'s chain of superclasses that implements `sel`.
+    pub fn class_implementing(&self, class: Class, sel: SEL) -> Option<Class> {
+        let mut class = class;
+        loop {
+            let class_host_object = self
+                .get_host_object(class)?
+                .as_any()
+                .downcast_ref::<ClassHostObject>()?;
+            if class_host_object.methods.contains_key(&sel) {
+                return Some(class);
+            }
+            if class_host_object.superclass == nil {
+                return None;
+            }
+            class = class_host_object.superclass;
+        }
+    }
+
+    /// [Self::wrap_bin_method] for the class in `class`'s chain of
+    /// superclasses that implements `sel`, which is returned. Returns [None]
+    /// if that class is not from the app binary, or the method is already
+    /// wrapped.
+    pub fn wrap_bin_method_of(
+        &mut self,
+        mem: &mut Mem,
+        class: Class,
+        sel: SEL,
+        imp: &'static dyn HostIMP,
+    ) -> Option<Class> {
+        let class = self.class_implementing(class, sel)?;
+        let ClassHostObject { name, methods, .. } = self.borrow(class);
+        if !matches!(methods.get(&sel), Some(IMP::Guest(_))) {
+            return None;
+        }
+        let original_name = Self::original_selector_name(name, sel.as_str(mem));
+        let original_sel = self.register_host_selector(original_name, mem);
+        let ClassHostObject {
+            methods,
+            guest_method_signatures,
+            ..
+        } = self.borrow_mut(class);
+        let original = methods.insert(sel, IMP::Host(imp)).unwrap();
+        methods.insert(original_sel, original);
+        if let Some(&signature) = guest_method_signatures.get(&sel) {
+            guest_method_signatures.insert(original_sel, signature);
+        }
+        Some(class)
+    }
+
     fn find_template(name: &str) -> Option<&'static ClassTemplate> {
         crate::dyld::search_host_dylibs(|dylib| dylib.class_exports, name)
             .map(|&(_name, ref template)| template)
