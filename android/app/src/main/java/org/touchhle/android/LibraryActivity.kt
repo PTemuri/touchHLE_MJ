@@ -65,6 +65,15 @@ class LibraryActivity : Activity() {
         )
         header.addView(
             Button(this).apply {
+                text = "Online"
+                setOnClickListener { showOnline() }
+            },
+            LinearLayout.LayoutParams(
+                ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT
+            ).apply { marginEnd = dp(8) }
+        )
+        header.addView(
+            Button(this).apply {
                 text = "Add game"
                 setOnClickListener { pickFiles() }
             }
@@ -320,6 +329,50 @@ class LibraryActivity : Activity() {
                         other.text.toString(),
                     ).text()
                 )
+                dialog.dismiss()
+            }
+        }
+    }
+
+    private fun showOnline() {
+        val content = dialogContent()
+        content.addView(caption("Score server address"))
+        val server = EditText(this).apply {
+            setText(library.scoreServer)
+            hint = "http://192.168.1.20:8787"
+            inputType = InputType.TYPE_CLASS_TEXT or InputType.TYPE_TEXT_VARIATION_URI
+            setSingleLine(true)
+        }
+        content.addView(server)
+        content.addView(caption("Your name on the leaderboards"))
+        val name = EditText(this).apply {
+            setText(library.playerName)
+            hint = "Player"
+            inputType = InputType.TYPE_CLASS_TEXT or InputType.TYPE_TEXT_FLAG_CAP_WORDS
+            setSingleLine(true)
+        }
+        content.addView(name)
+        content.addView(
+            caption(
+                "With a score server set, games post their scores to it and show its " +
+                    "leaderboards. Leave the address empty to play offline. The server is " +
+                    "one you or someone you know runs; see dev-docs/online.md."
+            )
+        )
+
+        val dialog = AlertDialog.Builder(this)
+            .setTitle("Online scores")
+            .setView(ScrollView(this).apply { addView(content) })
+            .setPositiveButton("Save", null)
+            .setNegativeButton("Cancel", null)
+            .show()
+        dialog.getButton(AlertDialog.BUTTON_POSITIVE).setOnClickListener {
+            val address = server.text.toString().trim().trimEnd('/')
+            if (address.isNotEmpty() && (!address.startsWith("http://") || address.contains(' '))) {
+                server.error = "The address must start with http:// and have no spaces"
+            } else {
+                library.scoreServer = address
+                library.playerName = name.text.toString()
                 dialog.dismiss()
             }
         }

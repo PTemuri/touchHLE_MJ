@@ -92,6 +92,27 @@ class Library(private val context: Context) {
 
     fun options(key: String): String = preferences.getString("options:$key", "") ?: ""
 
+    var scoreServer: String
+        get() = preferences.getString("score_server", "") ?: ""
+        set(value) = preferences.edit().putString("score_server", value.trim()).apply()
+
+    var playerName: String
+        get() = preferences.getString("player_name", "") ?: ""
+        set(value) = preferences.edit().putString("player_name", value.trim()).apply()
+
+    private fun onlineOptions(): String {
+        val server = scoreServer
+        if (server.isEmpty()) {
+            return ""
+        }
+        val name = playerName
+        if (name.isEmpty()) {
+            return "--score-server=$server"
+        }
+        val encodedName = java.net.URLEncoder.encode(name, "UTF-8").replace("+", "%20")
+        return "--score-server=$server --player-name=$encodedName"
+    }
+
     fun setOptions(key: String, options: String) {
         preferences.edit().putString("options:$key", options.trim()).apply()
     }
@@ -138,7 +159,7 @@ class Library(private val context: Context) {
             Intent(context, MainActivity::class.java)
                 .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_CLEAR_TASK)
                 .putExtra(MainActivity.EXTRA_APP, key)
-                .putExtra(MainActivity.EXTRA_OPTIONS, options(key))
+                .putExtra(MainActivity.EXTRA_OPTIONS, "${onlineOptions()} ${options(key)}".trim())
         )
         return true
     }
