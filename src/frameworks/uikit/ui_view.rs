@@ -73,6 +73,8 @@ pub struct State {
     pub(super) views: Vec<id>,
     pub ui_window: ui_window::State,
     pub animation_block_count: usize,
+    /// Alerts being shown. Non-retaining.
+    pub(super) visible_alerts: Vec<id>,
 }
 
 pub(super) struct UIViewHostObject {

@@ -1635,10 +1635,136 @@ impl Window {
     pub fn on_main_stack(&self) -> bool {
         self.on_main_stack
     }
+
+    /// Show a dialog with the app's own text and buttons, and wait for one to
+    /// be chosen. Returns the index of the button, or `cancel` if the dialog
+    /// was closed without one, or could not be shown. During a replay no
+    /// dialog is shown and `cancel` is chosen, as the recording has no input
+    /// for it.
+    pub fn show_alert(
+        &self,
+        title: &str,
+        message: &str,
+        buttons: &[String],
+        cancel: Option<usize>,
+    ) -> Option<usize> {
+        let replaying = matches!(self.input_replayer.borrow().as_ref(), Some(replayer) if !replayer.has_ended());
+        if replaying || buttons.is_empty() {
+            return cancel;
+        }
+        use sdl2::messagebox::{
+            show_message_box, ButtonData, ClickedButton, MessageBoxButtonFlag, MessageBoxFlag,
+        };
+        let buttons: Vec<ButtonData> = buttons
+            .iter()
+            .enumerate()
+            .map(|(index, text)| ButtonData {
+                flags: if Some(index) == cancel {
+                    MessageBoxButtonFlag::ESCAPEKEY_DEFAULT
+                } else if (cancel.is_none() && index == 0) || buttons.len() == 1 {
+                    MessageBoxButtonFlag::RETURNKEY_DEFAULT
+                } else {
+                    MessageBoxButtonFlag::NOTHING
+                },
+                button_id: index as i32,
+                text,
+            })
+            .collect();
+        match show_message_box(
+            MessageBoxFlag::INFORMATION,
+            &buttons,
+            title,
+            message,
+            Some(&self.window),
+            None,
+        ) {
+            Ok(ClickedButton::CustomButton(button)) => Some(button.button_id as usize),
+            Ok(ClickedButton::CloseButton) => cancel,
+            Err(e) => {
+                log!("Could not show the app's alert {:?}: {:?}", title, e);
+                cancel
+            }
+        }
+    }
 }
 
 pub fn open_url(env: &mut Environment, url: &str) -> Result<(), String> {
     env.on_parent_stack_in_coroutine(|_, _| sdl2::url::open_url(url).map_err(|e| e.to_string()))
+}
+
+/// Hand text to the host system for the user to share: Android's share sheet,
+/// or elsewhere a new message in the mail app.
+pub fn share_text(env: &mut Environment, subject: &str, text: &str) -> Result<(), String> {
+    #[cfg(target_os = "android")]
+    {
+        env.on_parent_stack_in_coroutine(|_, _| unsafe { share_on_android(subject, text) })
+    }
+    #[cfg(not(target_os = "android"))]
+    {
+        fn encode(text: &str) -> String {
+            text.bytes()
+                .map(|byte| match byte {
+                    b'A'..=b'Z' | b'a'..=b'z' | b'0'..=b'9' | b'-' | b'.' | b'_' | b'~' => {
+                        (byte as char).to_string()
+                    }
+                    _ => format!("%{byte:02X}"),
+                })
+                .collect()
+        }
+        let url = format!("mailto:?subject={}&body={}", encode(subject), encode(text));
+        open_url(env, &url)
+    }
+}
+
+/// Calls `shareText` of the running `MainActivity`.
+#[cfg(target_os = "android")]
+unsafe fn share_on_android(subject: &str, text: &str) -> Result<(), String> {
+    use jni_sys::{jobject, jstring, jvalue, JNIEnv};
+    extern "C" {
+        fn SDL_AndroidGetJNIEnv() -> *mut std::ffi::c_void;
+        fn SDL_AndroidGetActivity() -> *mut std::ffi::c_void;
+    }
+    unsafe fn new_string(env: *mut JNIEnv, text: &str) -> jstring {
+        let units: Vec<u16> = text.encode_utf16().collect();
+        ((**env).v1_1.NewString)(env, units.as_ptr(), units.len() as i32)
+    }
+
+    let env = SDL_AndroidGetJNIEnv() as *mut JNIEnv;
+    if env.is_null() {
+        return Err("no JNI environment".to_string());
+    }
+    let activity = SDL_AndroidGetActivity() as jobject;
+    if activity.is_null() {
+        return Err("no activity".to_string());
+    }
+    let functions = (**env).v1_1;
+    let class = (functions.GetObjectClass)(env, activity);
+    let method = (functions.GetMethodID)(
+        env,
+        class,
+        c"shareText".as_ptr(),
+        c"(Ljava/lang/String;Ljava/lang/String;)V".as_ptr(),
+    );
+    let result = if method.is_null() {
+        Err("the activity cannot share".to_string())
+    } else {
+        let subject = new_string(env, subject);
+        let text = new_string(env, text);
+        let arguments = [jvalue { l: subject }, jvalue { l: text }];
+        (functions.CallVoidMethodA)(env, activity, method, arguments.as_ptr());
+        (functions.DeleteLocalRef)(env, subject);
+        (functions.DeleteLocalRef)(env, text);
+        Ok(())
+    };
+    let result = if ((**env).v1_2.ExceptionCheck)(env) {
+        (functions.ExceptionClear)(env);
+        Err("the share sheet could not be opened".to_string())
+    } else {
+        result
+    };
+    (functions.DeleteLocalRef)(env, class);
+    (functions.DeleteLocalRef)(env, activity);
+    result
 }
 
 /// Show an SDL messagebox for an error (typically after a panic).
