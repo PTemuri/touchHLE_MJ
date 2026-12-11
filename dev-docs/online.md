@@ -59,7 +59,7 @@ Not done: achievements, challenges, multiplayer matches, and OpenFeint's dashboa
 ## How it is wired
 
 * 16.0.x posts and loads scores with Game Center's own classes, which are implemented in `src/frameworks/game_kit`: `GKLocalPlayer`, `GKPlayer`, `GKScore`, `GKLeaderboard`, `GKLeaderboardViewController` and `GKAchievementViewController`. Without a score server `+[GKLocalPlayer localPlayer]` is `nil`, which apps take to mean that Game Center is not available.
-* Older versions post through OpenFeint, and OpenFeint is also what signs 16.0.x in to Game Center. The OpenFeint classes are fakes that ignore every message. `game_kit/openfeint.rs` handles the few class methods that matter: `initializeWithProductKey:…andDelegates:` (sign in, then tell the delegate `userLoggedInToGameCenter`), `isLoggedIntoGameCenter`, `getGameCenterLeaderboardCategory:` (read from the app's `OFGameCenter.plist`), `+[OFHighScoreService setHighScore:…forLeaderboard:…]` (post the score) and `launchDashboard…` (show the leaderboard screen).
+* Older versions post through OpenFeint, and OpenFeint is also what signs 16.0.x in to Game Center. The OpenFeint classes are fakes that ignore every message. `game_kit/openfeint.rs` handles the few class methods that matter: `initializeWithProductKey:…andDelegates:` (sign in, then tell the delegate `userLoggedInToGameCenter`), `isLoggedIntoGameCenter`, `getGameCenterLeaderboardCategory:` (read from the app's `OFGameCenter.plist`), `+[OFHighScoreService setHighScore:…forLeaderboard:…]` (post the score), `+[OFAchievementService queueUpdateAchievement:andPercentComplete:…]`, `updateAchievement:…` and `unlockAchievement:` (report the achievement under the Game Center identifier from `OFGameCenter.plist`), and `launchDashboard…` (show the leaderboard or achievements screen). `GKAchievement` reports to the server as well.
 * Game Center hands results to completion handlers, which are blocks. `src/libc/blocks.rs` is a blocks runtime: `_Block_copy`, `_Block_release`, `_Block_object_assign`, `_Block_object_dispose`, the block classes, and `dispatch_async`, which runs the block on the main thread on the next turn of the run loop.
 * Requests run on their own threads (`game_kit/score_service.rs`) and the replies are picked up by the main run loop, so a slow or missing server never stalls the game. If the server cannot be reached, or refuses a request, the game carries on offline. An `https://` server is checked against the certificate authorities that Mozilla trusts, which are built in.
 
@@ -76,6 +76,8 @@ HTTP with JSON bodies. Version 1.
 | `POST /v1/scores` (signed) | `{"game", "version", "category", "value", "context"}` | `{"accepted": true, "best"}` |
 | `GET /v1/scores` | `game`, `version`, `category`, `scope` (`all` or `week`), `limit`, optional `player` | `{"scores": [{"rank", "player_id", "name", "value", "context", "time"}], "own"}` |
 | `GET /v1/boards` | `game`, `version` | `{"boards": [{"category"}]}` |
+| `POST /v1/achievements` (signed) | `{"game", "version", "achievement", "percent"}` | `{"accepted": true, "percent"}` |
+| `GET /v1/achievements` | `game`, `version`, `player` | `{"achievements": [{"achievement", "percent", "time"}]}` |
 
 A signed request also carries `"sent"` (seconds since 1970) in its body, and two headers: `X-Player` with the player id and `X-Signature` with the HMAC-SHA256 of the body under the player's key, in hexadecimal. A refused request gets a 4xx status and `{"error": …}`.
 
@@ -84,6 +86,7 @@ A signed request also carries `"sent"` (seconds since 1970) in its body, and two
 * `scope=week` is the current ISO week in UTC, Monday to Sunday. `scope=today` is accepted and answered with the week.
 * `"own"` is the asking player's score when `player` is given and that player is not in the list, without a rank; otherwise it is `null`.
 * Scores and contexts are whole numbers from 0 to 2^53 − 1.
+* `achievement` is the Game Center achievement identifier, and `percent` a whole number from 0 to 100. The server keeps the highest percentage each player has reported for each achievement, and `"percent"` in the reply is that one. A player can have up to 200 achievements in one game version.
 
 `score-server/test_protocol.py ADDRESS` checks a running server against all of this.
 
@@ -112,6 +115,7 @@ It does not:
 | The address the player registered from | To limit registrations per address | Until the player is deleted |
 | Each player's best score on each leaderboard, all-time and for each week, with its context and time | The leaderboards | All-time: until the player is deleted. Weekly: 12 weeks on Cloudflare; until pruned with `--prune WEEKS` on the Python server |
 | When the player last posted to each leaderboard, and how often this hour | To refuse repeats and floods | Until the player is deleted |
+| The highest percentage the player reached on each achievement, and when | The achievements screens | Until the player is deleted |
 
 Scores that are not a player's best are not kept. The Python server prints one line per request to its terminal unless started with `--quiet`; Cloudflare keeps its own request logs according to its terms.
 
@@ -119,7 +123,7 @@ To remove a player and all their scores, the operator runs one of:
 
 ```
 python3 score-server/score_server.py --database scores.sqlite3 --forget PLAYER_ID
-npx wrangler d1 execute touchhle-mj-scores --remote --command "DELETE FROM best WHERE player = 'PLAYER_ID'; DELETE FROM players WHERE id = 'PLAYER_ID'"
+npx wrangler d1 execute touchhle-mj-scores --remote --command "DELETE FROM best WHERE player = 'PLAYER_ID'; DELETE FROM achievements WHERE player = 'PLAYER_ID'; DELETE FROM players WHERE id = 'PLAYER_ID'"
 ```
 
 The player id is in the player's `touchHLE_scores.json` and in touchHLE's log ("Signed in to the score server as …"). Players can also remove themselves with "Forget me…" in the Android app, which sends the signed forget request.
@@ -146,6 +150,8 @@ python3 ../test_protocol.py https://touchhle-mj-scores.YOUR-SUBDOMAIN.workers.de
 ```
 
 `wrangler deploy` prints the address. That address, with `https://`, is what goes into "Online" in the app.
+
+To update a server that is already running, run the same `d1 execute` and `deploy` commands again: the schema only adds the tables that are missing, such as `achievements` for a server set up before achievements were kept.
 
 To try it without an account, `npx wrangler d1 execute touchhle-mj-scores --local --file=schema.sql` and `npx wrangler dev` run it on your computer with a local database.
 

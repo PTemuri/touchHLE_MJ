@@ -45,3 +45,16 @@ CREATE TABLE IF NOT EXISTS best (
 ) WITHOUT ROWID;
 CREATE INDEX IF NOT EXISTS best_order ON best (board, period, value DESC, time, player, context);
 CREATE INDEX IF NOT EXISTS best_player ON best (player);
+
+-- One row per player and achievement of a game version, with the highest
+-- percentage reached and when.
+CREATE TABLE IF NOT EXISTS achievements (
+    player TEXT NOT NULL,
+    game TEXT NOT NULL,
+    version TEXT NOT NULL,
+    achievement TEXT NOT NULL,
+    percent INTEGER NOT NULL,
+    time REAL NOT NULL,
+    last_sent REAL NOT NULL,
+    PRIMARY KEY (player, game, version, achievement)
+) WITHOUT ROWID;

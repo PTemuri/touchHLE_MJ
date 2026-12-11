@@ -89,13 +89,18 @@ class ScoresActivity : Activity() {
         Thread {
             val apps = Leaderboards.apps(library)
             val results = apps.map { app ->
-                app to runCatching { Leaderboards.load(app, directory, scope = scope) }
+                app to runCatching {
+                    Leaderboards.load(app, directory, scope = scope) to Leaderboards.achievements(app, directory)
+                }
             }
             runOnUiThread { show(apps.isEmpty(), results) }
         }.start()
     }
 
-    private fun show(noServer: Boolean, results: List<Pair<ScoredApp, Result<List<Leaderboard>>>>) {
+    private fun show(
+        noServer: Boolean,
+        results: List<Pair<ScoredApp, Result<Pair<List<Leaderboard>, List<AchievementEntry>>>>>,
+    ) {
         if (isFinishing || isDestroyed) {
             return
         }
@@ -108,7 +113,7 @@ class ScoresActivity : Activity() {
             content.addView(
                 text("${app.name} ${app.version}", 20f, bold = true).apply { setPadding(0, dp(20), 0, dp(4)) }
             )
-            val boards = result.getOrElse {
+            val (boards, achievements) = result.getOrElse {
                 content.addView(text("The server could not be reached: ${it.message}", 14f, alpha = 0xCC))
                 continue
             }
@@ -118,6 +123,27 @@ class ScoresActivity : Activity() {
             for (board in boards) {
                 content.addView(boardView(board))
             }
+            if (achievements.isNotEmpty()) {
+                content.addView(achievementsView(achievements))
+            }
+        }
+    }
+
+    private fun achievementsView(achievements: List<AchievementEntry>): View = LinearLayout(this).apply {
+        orientation = LinearLayout.VERTICAL
+        setPadding(0, dp(8), 0, dp(4))
+        val unlocked = achievements.count { it.percent >= 100 }
+        addView(text("Your achievements: $unlocked unlocked", 15f, bold = true, alpha = 0xDD))
+        for (achievement in achievements) {
+            addView(LinearLayout(this@ScoresActivity).apply {
+                orientation = LinearLayout.HORIZONTAL
+                setPadding(dp(8), dp(3), dp(8), dp(3))
+                addView(
+                    text(achievementName(achievement.identifier), 15f, bold = achievement.percent >= 100),
+                    LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f),
+                )
+                addView(text(if (achievement.percent >= 100) "Unlocked" else "${achievement.percent}%", 15f))
+            })
         }
     }
 
@@ -149,6 +175,10 @@ class ScoresActivity : Activity() {
     }
 
     companion object {
+        /** An achievement's name for people: the last part of its identifier. */
+        fun achievementName(identifier: String): String =
+            identifier.substringAfterLast('.').ifEmpty { identifier }
+
         /**
          * A leaderboard's name for people: its Game Center category without the
          * game's identifier in front, for example "Casual height" for

@@ -20,6 +20,8 @@ class ScoreEntry(val rank: Int, val name: String, val value: Long, val own: Bool
 
 class Leaderboard(val app: ScoredApp, val category: String, val entries: List<ScoreEntry>, val own: ScoreEntry?)
 
+class AchievementEntry(val identifier: String, val percent: Int)
+
 /** Reads leaderboards from the score server, with the requests the games use. */
 object Leaderboards {
     private const val TIMEOUT_MILLIS = 8000
@@ -76,6 +78,20 @@ object Leaderboards {
     }
 
     /** The leaderboards of `app`, best scores of all time. Blocks. */
+    /** This install's achievements in an app version, best first; none if it has not registered. */
+    fun achievements(app: ScoredApp, directory: File): List<AchievementEntry> {
+        val player = playerId(directory, app.server) ?: return emptyList()
+        val list = get(
+            app.server,
+            "/v1/achievements",
+            mapOf("game" to app.identifier, "version" to app.version, "player" to player),
+        ).getJSONArray("achievements")
+        return (0 until list.length()).map {
+            val achievement = list.getJSONObject(it)
+            AchievementEntry(achievement.getString("achievement"), achievement.getInt("percent"))
+        }.sortedByDescending { it.percent }
+    }
+
     fun load(app: ScoredApp, directory: File, limit: Int = 10, scope: String = "all"): List<Leaderboard> {
         val boards = get(app.server, "/v1/boards", mapOf("game" to app.identifier, "version" to app.version))
             .getJSONArray("boards")

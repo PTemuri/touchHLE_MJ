@@ -17,6 +17,7 @@ const MAX_BODY_BYTES = 4096;
 const MAX_NAME_LENGTH = 20;
 const MAX_ID_LENGTH = 120;
 const MAX_SCORES_PER_REQUEST = 100;
+const MAX_ACHIEVEMENTS = 200;
 const SCOPES = ["all", "week", "today"];
 const ALL_TIME = "all";
 const BOARD_SEPARATOR = "\x1f";
@@ -245,6 +246,7 @@ async function forget(database, env, raw, player, signature) {
   await accountRequest(database, env, raw, player, signature);
   await database.batch([
     ["DELETE FROM best WHERE player = ?", player],
+    ["DELETE FROM achievements WHERE player = ?", player],
     ["DELETE FROM players WHERE id = ?", player],
   ]);
   return { forgotten: true };
@@ -347,6 +349,87 @@ async function submit(database, env, raw, player, signature) {
   return { accepted: true, best: isBest };
 }
 
+// Keep the highest percentage a player has reached on an achievement.
+async function submitAchievement(database, env, raw, player, signature) {
+  const { body } = await signedBody(database, env, raw, player, signature);
+  const game = textField(body, "game");
+  const version = textField(body, "version");
+  const achievement = textField(body, "achievement");
+  const percent = integerField(body, "percent", 0, 100);
+  const sent = body.sent;
+  const now = Date.now() / 1000;
+  const key = [player, game, version, achievement];
+  const where = "WHERE player = ? AND game = ? AND version = ? AND achievement = ?";
+
+  const row = await database.first(
+    `SELECT percent, last_sent FROM achievements ${where}`,
+    ...key,
+  );
+  if (row === null) {
+    const existing = await database.first(
+      "SELECT COUNT(*) AS count FROM achievements WHERE player = ? AND game = ? AND version = ?",
+      player,
+      game,
+      version,
+    );
+    if (existing.count >= MAX_ACHIEVEMENTS) {
+      throw new Refused(429, "too many achievements in this game");
+    }
+    const [inserted] = await database.batch([
+      [
+        "INSERT OR IGNORE INTO achievements" +
+          " (player, game, version, achievement, percent, time, last_sent)" +
+          " VALUES (?, ?, ?, ?, ?, ?, ?)",
+        ...key,
+        percent,
+        now,
+        sent,
+      ],
+    ]);
+    if (inserted === 0) {
+      throw new Refused(409, "this request was already received");
+    }
+    return { accepted: true, percent };
+  }
+  if (sent <= row.last_sent) {
+    throw new Refused(409, "this request was already received");
+  }
+  const statement =
+    percent > row.percent
+      ? [
+          `UPDATE achievements SET percent = ?, time = ?, last_sent = ? ${where} AND last_sent < ?`,
+          percent,
+          now,
+          sent,
+          ...key,
+          sent,
+        ]
+      : [`UPDATE achievements SET last_sent = ? ${where} AND last_sent < ?`, sent, ...key, sent];
+  const [updated] = await database.batch([statement]);
+  if (updated === 0) {
+    throw new Refused(409, "this request was already received");
+  }
+  return { accepted: true, percent: Math.max(percent, row.percent) };
+}
+
+// A player's achievements in a game version.
+async function listAchievements(database, query) {
+  const rows = await database.all(
+    "SELECT achievement, percent, time FROM achievements" +
+      " WHERE player = ? AND game = ? AND version = ? ORDER BY achievement",
+    textField(query, "player"),
+    textField(query, "game"),
+    textField(query, "version"),
+  );
+  return {
+    achievements: rows.map((row) => ({
+      achievement: row.achievement,
+      percent: row.percent,
+      time: row.time,
+    })),
+  };
+}
+
 async function listBoards(database, query) {
   const rows = await database.all(
     "SELECT category FROM boards WHERE game = ? AND version = ? ORDER BY category",
@@ -416,6 +499,8 @@ async function answer(request, env, database) {
         return listScores(database, query);
       case "/v1/boards":
         return listBoards(database, query);
+      case "/v1/achievements":
+        return listAchievements(database, query);
     }
   } else if (request.method === "POST") {
     if (Number(request.headers.get("Content-Length") ?? 0) > MAX_BODY_BYTES) {
@@ -436,6 +521,8 @@ async function answer(request, env, database) {
         return forget(database, env, raw, player, signature);
       case "/v1/scores":
         return submit(database, env, raw, player, signature);
+      case "/v1/achievements":
+        return submitAchievement(database, env, raw, player, signature);
     }
   }
   throw new Refused(404, "no such address");

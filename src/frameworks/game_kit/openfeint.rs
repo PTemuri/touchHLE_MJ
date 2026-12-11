@@ -20,6 +20,7 @@ use crate::Environment;
 
 const GAME_CENTER_TABLE: &str = "OFGameCenter";
 const HIGH_SCORE_SERVICE: &str = "OFHighScoreService";
+const ACHIEVEMENT_SERVICE: &str = "OFAchievementService";
 const LEADERBOARD_KEYWORD: &str = "forLeaderboard";
 
 /// Mega Jump's OpenFeint leaderboards, for the builds that come without an
@@ -61,6 +62,20 @@ pub fn class_method(env: &mut Environment, class: &str, selector: &str) -> u32 {
         ("OpenFeint", "isLoggedIntoGameCenter") => super::is_authenticated(env) as u32,
         (HIGH_SCORE_SERVICE, selector) if selector.starts_with("setHighScore:") => {
             set_high_score(env, selector);
+            0
+        }
+        (ACHIEVEMENT_SERVICE, selector)
+            if selector.starts_with("queueUpdateAchievement:andPercentComplete:")
+                || selector.starts_with("updateAchievement:andPercentComplete:") =>
+        {
+            let percent_low = env.cpu.regs()[3];
+            let percent_high = stack_argument(env, 0).to_bits();
+            let percent = f64::from_bits((percent_high as u64) << 32 | percent_low as u64);
+            update_achievement(env, percent);
+            0
+        }
+        (ACHIEVEMENT_SERVICE, selector) if selector.starts_with("unlockAchievement:") => {
+            update_achievement(env, 100.0);
             0
         }
         _ => 0,
@@ -107,7 +122,13 @@ pub(super) fn notify_logged_in(env: &mut Environment) {
 /// The Game Center category that the app's `OFGameCenter.plist` gives for
 /// an OpenFeint leaderboard, or `nil`.
 fn game_center_category(env: &mut Environment, leaderboard_id: id) -> id {
-    if leaderboard_id == nil {
+    game_center_identifier(env, "Leaderboards", leaderboard_id)
+}
+
+/// The Game Center identifier that the app's `OFGameCenter.plist` gives in
+/// one of its tables for an OpenFeint identifier, or `nil`.
+fn game_center_identifier(env: &mut Environment, table_name: &str, openfeint_id: id) -> id {
+    if openfeint_id == nil {
         return nil;
     }
     let bundle: id = msg_class![env; NSBundle mainBundle];
@@ -118,9 +139,31 @@ fn game_center_category(env: &mut Environment, leaderboard_id: id) -> id {
         return nil;
     }
     let table: id = msg_class![env; NSDictionary dictionaryWithContentsOfFile:path];
-    let key = get_static_str(env, "Leaderboards");
-    let leaderboards: id = msg![env; table objectForKey:key];
-    msg![env; leaderboards objectForKey:leaderboard_id]
+    let key = super::new_string(env, table_name);
+    let entries: id = msg![env; table objectForKey:key];
+    release(env, key);
+    msg![env; entries objectForKey:openfeint_id]
+}
+
+/// `+[OFAchievementService queueUpdateAchievement:andPercentComplete:…]` and
+/// the other ways to report an achievement: report it to the score server,
+/// under the Game Center identifier the app maps it to, or else named after
+/// its OpenFeint identifier.
+fn update_achievement(env: &mut Environment, percent: f64) {
+    let achievement_id: id = id::from_bits(env.cpu.regs()[2]);
+    if achievement_id == nil {
+        return;
+    }
+    let mapped = game_center_identifier(env, "Achievements", achievement_id);
+    let identifier = match super::string_or_none(env, mapped) {
+        Some(identifier) => identifier,
+        None => {
+            let achievement_id: id = msg![env; achievement_id description];
+            let achievement_id = super::string_or_none(env, achievement_id).unwrap_or_default();
+            format!("openfeint.{achievement_id}")
+        }
+    };
+    super::report_achievement(env, identifier, percent, crate::mem::MutVoidPtr::null());
 }
 
 /// `+[OFHighScoreService setHighScore:…forLeaderboard:…]`, in any of its
@@ -176,26 +219,27 @@ const LEADERBOARD_PAGES: &[&str] = &[
 /// there is a score server, or else say why nothing else can be shown.
 fn launch_dashboard(env: &mut Environment, selector: &str) {
     let leaderboards = LEADERBOARD_PAGES.contains(&selector);
-    if leaderboards && super::client(env).is_some() {
-        show_dashboard(env);
+    let achievements = selector == "launchDashboardWithAchievementsPage";
+    if (leaderboards || achievements) && super::client(env).is_some() {
+        show_dashboard(env, achievements);
         return;
     }
-    let message = if leaderboards {
-        "OpenFeint's service has closed. Leaderboards are shown here when a score server is set in touchHLE."
+    let message = if leaderboards || achievements {
+        "OpenFeint's service has closed. Leaderboards and achievements are shown here when a score server is set in touchHLE."
     } else {
         "OpenFeint's service has closed, so this page is not available."
     };
     crate::frameworks::uikit::ui_view::ui_alert_view::show_host_alert(env, "OpenFeint", message);
 }
 
-/// Show the leaderboard screen over the app, with the delegate told as
-/// OpenFeint tells it.
-fn show_dashboard(env: &mut Environment) {
+/// Show the leaderboard or achievements screen over the app, with the
+/// delegate told as OpenFeint tells it.
+fn show_dashboard(env: &mut Environment, achievements: bool) {
     if gk_view_controllers::is_showing_over_window(env) {
         return;
     }
     send_to_delegate(env, "dashboardWillAppear");
-    gk_view_controllers::show_over_window(env);
+    gk_view_controllers::show_over_window(env, achievements);
     send_to_delegate(env, "dashboardDidAppear");
 }
 

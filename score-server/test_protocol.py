@@ -139,6 +139,38 @@ check(
     [("Ann", 300, 4), ("Bob", 250, 0), ("Cy", 50, 9)],
 )
 
+def achieve(player, achievement, percent):
+    body = signed(
+        {"game": GAME, "version": VERSION, "achievement": achievement, "percent": percent}
+    )
+    return call("/v1/achievements", body, player)
+
+
+def achievements(player):
+    path = f"/v1/achievements?game={GAME}&version={VERSION}&player={player['player_id']}"
+    status, listing = call(path)
+    return status, [(a["achievement"], a["percent"]) for a in listing.get("achievements", [])]
+
+
+check("achievement", achieve(ann, "ach.one", 40), (200, {"accepted": True, "percent": 40}))
+check("lower percentage keeps the higher", achieve(ann, "ach.one", 20)[1]["percent"], 40)
+check("achievement completed", achieve(ann, "ach.one", 100)[1]["percent"], 100)
+check("second achievement", achieve(ann, "ach.two", 100)[0], 200)
+check("another player's achievement", achieve(bob, "ach.one", 10)[0], 200)
+check("percentage over 100", achieve(ann, "ach.three", 101)[0], 400)
+check("achievements of a player", achievements(ann), (200, [("ach.one", 100), ("ach.two", 100)]))
+check("achievements of another", achievements(bob), (200, [("ach.one", 10)]))
+check(
+    "achievements need a player",
+    call(f"/v1/achievements?game={GAME}&version={VERSION}")[0],
+    400,
+)
+body = json.dumps(
+    signed({"game": GAME, "version": VERSION, "achievement": "ach.one", "percent": 100})
+).encode()
+check("achievement accepted once", call("/v1/achievements", player=ann, raw=body)[0], 200)
+check("achievement refused when repeated", call("/v1/achievements", player=ann, raw=body)[0], 409)
+
 rename = signed({"name": "Annie"})
 check("rename", call("/v1/players/name", rename, ann), (200, {"name": "Annie"}))
 check("rename refused when repeated", call("/v1/players/name", rename, ann)[0], 409)
@@ -147,6 +179,7 @@ check("new name is listed", board("score")[1]["scores"][0]["name"], "Annie")
 for player in players:
     check("forget", call("/v1/players/forget", signed({}), player), (200, {"forgotten": True}))
 check("scores are gone", board("score")[1]["scores"], [])
+check("achievements are gone", achievements(ann), (200, []))
 check("forgotten player cannot post", post(ann, "score", 1)[0], 401)
 
 if rows:

@@ -17,6 +17,7 @@
 //! option there is no local player, which apps take to mean that Game Center
 //! is not available.
 
+mod gk_achievement;
 mod gk_leaderboard;
 mod gk_local_player;
 mod gk_score;
@@ -39,6 +40,7 @@ pub const DYLIB: crate::dyld::HostDylib = crate::dyld::HostDylib {
     path: "/System/Library/Frameworks/GameKit.framework/GameKit",
     aliases: &[],
     class_exports: &[
+        gk_achievement::CLASSES,
         gk_leaderboard::CLASSES,
         gk_local_player::CLASSES,
         gk_score::CLASSES,
@@ -78,6 +80,10 @@ enum Pending {
     Show {
         view_controller: id,
     },
+    /// The view controller is retained.
+    ShowAchievements {
+        view_controller: id,
+    },
 }
 
 /// A completion handler to call on the next turn of the run loop: a copied
@@ -107,9 +113,11 @@ pub struct State {
     /// The category and value last posted, and when.
     last_report: Option<((String, i64), Instant)>,
     view_controllers: HashMap<id, gk_view_controllers::ViewControllerState>,
-    /// The `GKLeaderboardViewController*` shown in place of OpenFeint's
-    /// dashboard, retained while it is on screen.
+    /// The view controller shown in place of OpenFeint's dashboard,
+    /// retained while it is on screen.
     dashboard: id,
+    /// The highest percentage reported for each achievement in this run.
+    reported_achievements: HashMap<String, u32>,
 }
 
 fn state(env: &mut Environment) -> &mut State {
@@ -324,6 +332,41 @@ fn report_score(
     );
 }
 
+/// Report how far the player has got with an achievement, unless as much was
+/// already reported while the app has been running. `handler` is a block
+/// taking an `NSError*`, or null.
+fn report_achievement(
+    env: &mut Environment,
+    identifier: String,
+    percent: f64,
+    handler: MutVoidPtr,
+) {
+    if !is_authenticated(env) {
+        let error = make_error(env, GKErrorNotAuthenticated);
+        defer(env, handler, vec![error]);
+        return;
+    }
+    let percent = percent.clamp(0.0, 100.0).floor() as u32;
+    let reported = state(env).reported_achievements.get(&identifier).copied();
+    if reported.is_some_and(|reported| reported >= percent) {
+        defer(env, handler, vec![nil]);
+        return;
+    }
+    state(env)
+        .reported_achievements
+        .insert(identifier.clone(), percent);
+    log!("Reporting achievement {:?} at {}%", identifier, percent);
+    let handler = blocks::block_copy(env, handler);
+    start(
+        env,
+        Request::ReportAchievement {
+            identifier,
+            percent,
+        },
+        Pending::Report { handler },
+    );
+}
+
 /// Run the completion handlers that are due and deal with the replies that
 /// have arrived from the score server. To be called on the main thread by
 /// its run loop.
@@ -420,6 +463,14 @@ pub fn handle_replies(env: &mut Environment) {
                         .as_ref()
                         .map(|(entries, own)| (entries.as_slice(), own.as_ref())),
                 );
+                release(env, view_controller);
+            }
+            (Pending::ShowAchievements { view_controller }, reply) => {
+                let achievements = match reply {
+                    Reply::Achievements(achievements) => Some(achievements),
+                    _ => None,
+                };
+                gk_view_controllers::show_achievements(env, view_controller, achievements);
                 release(env, view_controller);
             }
         }

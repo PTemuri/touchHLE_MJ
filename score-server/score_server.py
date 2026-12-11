@@ -32,6 +32,7 @@ MAX_BODY_BYTES = 4096
 MAX_NAME_LENGTH = 20
 MAX_ID_LENGTH = 120
 MAX_SCORES_PER_REQUEST = 100
+MAX_ACHIEVEMENTS = 200
 # The largest whole number that JavaScript, which the Workers server is
 # written in, holds exactly.
 MAX_INTEGER = 2**53 - 1
@@ -74,6 +75,16 @@ CREATE TABLE IF NOT EXISTS best (
 ) WITHOUT ROWID;
 CREATE INDEX IF NOT EXISTS best_order ON best (board, period, value DESC, time, player, context);
 CREATE INDEX IF NOT EXISTS best_player ON best (player);
+CREATE TABLE IF NOT EXISTS achievements (
+    player TEXT NOT NULL,
+    game TEXT NOT NULL,
+    version TEXT NOT NULL,
+    achievement TEXT NOT NULL,
+    percent INTEGER NOT NULL,
+    time REAL NOT NULL,
+    last_sent REAL NOT NULL,
+    PRIMARY KEY (player, game, version, achievement)
+) WITHOUT ROWID;
 """
 
 
@@ -200,6 +211,7 @@ class Scores:
         """Delete a player and their scores. Returns whether there was one."""
         with self.database:
             self.database.execute("DELETE FROM best WHERE player = ?", (player,))
+            self.database.execute("DELETE FROM achievements WHERE player = ?", (player,))
             return self.database.execute("DELETE FROM players WHERE id = ?", (player,)).rowcount > 0
 
     def prune(self, weeks_to_keep):
@@ -287,6 +299,64 @@ class Scores:
                     (value, context, now, board, week, player, value),
                 )
         return {"accepted": True, "best": is_best}
+
+    def submit_achievement(self, raw, player, signature):
+        """Keep the highest percentage a player has reached on an
+        achievement."""
+        body, _ = self.signed_body(raw, player, signature)
+        game = text_field(body, "game")
+        version = text_field(body, "version")
+        achievement = text_field(body, "achievement")
+        percent = integer_field(body, "percent", 0, 100)
+        sent = body["sent"]
+        now = time.time()
+        key = (player, game, version, achievement)
+        with self.database:
+            row = self.database.execute(
+                "SELECT percent, last_sent FROM achievements"
+                " WHERE player = ? AND game = ? AND version = ? AND achievement = ?",
+                key,
+            ).fetchone()
+            if row is None:
+                count = self.database.execute(
+                    "SELECT COUNT(*) FROM achievements WHERE player = ? AND game = ? AND version = ?",
+                    key[:3],
+                ).fetchone()[0]
+                if count >= MAX_ACHIEVEMENTS:
+                    raise Refused(429, "too many achievements in this game")
+                self.database.execute(
+                    "INSERT INTO achievements (player, game, version, achievement, percent, time,"
+                    " last_sent) VALUES (?, ?, ?, ?, ?, ?, ?)",
+                    key + (percent, now, sent),
+                )
+                return {"accepted": True, "percent": percent}
+            if sent <= row[1]:
+                raise Refused(409, "this request was already received")
+            if percent > row[0]:
+                self.database.execute(
+                    "UPDATE achievements SET percent = ?, time = ?, last_sent = ?"
+                    " WHERE player = ? AND game = ? AND version = ? AND achievement = ?",
+                    (percent, now, sent) + key,
+                )
+            else:
+                self.database.execute(
+                    "UPDATE achievements SET last_sent = ?"
+                    " WHERE player = ? AND game = ? AND version = ? AND achievement = ?",
+                    (sent,) + key,
+                )
+        return {"accepted": True, "percent": max(percent, row[0])}
+
+    def achievements(self, game, version, player):
+        """A player's achievements in a game version."""
+        rows = self.database.execute(
+            "SELECT achievement, percent, time FROM achievements"
+            " WHERE player = ? AND game = ? AND version = ? ORDER BY achievement",
+            (player, game, version),
+        ).fetchall()
+        return [
+            {"achievement": achievement, "percent": percent, "time": when}
+            for achievement, percent, when in rows
+        ]
 
     def boards(self, game, version):
         """The leaderboards of a game version that have scores."""
@@ -381,6 +451,16 @@ class Handler(BaseHTTPRequestHandler):
                     "boards": scores.boards(text_field(query, "game"), text_field(query, "version"))
                 }
             )
+        elif url.path == "/v1/achievements":
+            self.handle_request(
+                lambda: {
+                    "achievements": scores.achievements(
+                        text_field(query, "game"),
+                        text_field(query, "version"),
+                        text_field(query, "player"),
+                    )
+                }
+            )
         else:
             self.reply(404, {"error": "no such address"})
 
@@ -403,6 +483,8 @@ class Handler(BaseHTTPRequestHandler):
             self.handle_request(lambda: scores.forget(raw, player, signature))
         elif url.path == "/v1/scores":
             self.handle_request(lambda: scores.submit(raw, player, signature))
+        elif url.path == "/v1/achievements":
+            self.handle_request(lambda: scores.submit_achievement(raw, player, signature))
         else:
             self.reply(404, {"error": "no such address"})
 
@@ -425,7 +507,7 @@ def main():
     parser.add_argument(
         "--forget",
         metavar="PLAYER_ID",
-        help="delete this player and their scores from the database, then exit",
+        help="delete this player, their scores and achievements from the database, then exit",
     )
     parser.add_argument(
         "--prune",

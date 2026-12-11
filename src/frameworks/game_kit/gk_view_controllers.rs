@@ -9,7 +9,7 @@
 //! server. There are no achievements, so that screen only says so.
 
 use super::gk_leaderboard::{scope, GKLeaderboardTimeScope, GKLeaderboardTimeScopeAllTime};
-use super::score_service::{Entry, Request};
+use super::score_service::{Achievement, Entry, Request};
 use super::Pending;
 use crate::frameworks::core_graphics::{CGFloat, CGPoint, CGRect, CGSize};
 use crate::frameworks::foundation::ns_string::get_static_str;
@@ -497,25 +497,125 @@ pub(super) fn show_entries(
     }
 }
 
+/// The name of an achievement: the last part of its identifier.
+fn achievement_name(identifier: &str) -> &str {
+    identifier.rsplit('.').next().unwrap_or(identifier)
+}
+
+/// Fill the achievements screen with what the server listed, or say that it
+/// could not be reached.
+pub(super) fn show_achievements(
+    env: &mut Environment,
+    view_controller: id,
+    achievements: Option<Vec<Achievement>>,
+) {
+    let Some(state) = super::state(env).view_controllers.get_mut(&view_controller) else {
+        return;
+    };
+    for row in std::mem::take(&mut state.rows) {
+        () = msg![env; row removeFromSuperview];
+    }
+    let Some(mut achievements) = achievements else {
+        set_message(
+            env,
+            view_controller,
+            "The score server could not be reached.",
+        );
+        return;
+    };
+    if achievements.is_empty() {
+        set_message(env, view_controller, "No achievements yet.");
+        return;
+    }
+    set_message(env, view_controller, "");
+    achievements.sort_by(|a, b| b.percent.cmp(&a.percent).then(a.time.total_cmp(&b.time)));
+
+    let panel = super::state(env)
+        .view_controllers
+        .get(&view_controller)
+        .map_or(nil, |state| state.panel);
+    let bounds: CGRect = msg![env; panel bounds];
+    let visible_rows = ((bounds.size.height - 2.0 * PANEL_PADDING) / ROW_HEIGHT) as usize;
+    let mut rows = Vec::new();
+    for (index, achievement) in achievements.iter().take(visible_rows).enumerate() {
+        let y = PANEL_PADDING + index as CGFloat * ROW_HEIGHT;
+        let done = achievement.percent >= 100;
+        let progress_x = bounds.size.width - PANEL_PADDING - SCORE_WIDTH;
+        let columns = [
+            (
+                PANEL_PADDING + 4.0,
+                progress_x - PANEL_PADDING - 4.0,
+                UITextAlignmentLeft,
+                achievement_name(&achievement.identifier).to_string(),
+                if done { TITLE_COLOR } else { TEXT_COLOR },
+            ),
+            (
+                progress_x,
+                SCORE_WIDTH - 4.0,
+                UITextAlignmentRight,
+                if done {
+                    "Unlocked".to_string()
+                } else {
+                    format!("{}%", achievement.percent)
+                },
+                TEXT_COLOR,
+            ),
+        ];
+        for (x, width, alignment, text, text_color) in columns {
+            let frame = CGRect {
+                origin: CGPoint { x, y },
+                size: CGSize {
+                    width,
+                    height: ROW_HEIGHT,
+                },
+            };
+            rows.push(label(
+                env, panel, frame, alignment, &text, text_color, FONT_SIZE,
+            ));
+        }
+    }
+    if let Some(state) = super::state(env).view_controllers.get_mut(&view_controller) {
+        state.rows = rows;
+    }
+}
+
 pub(super) fn is_showing_over_window(env: &mut Environment) -> bool {
     super::state(env).dashboard != nil
 }
 
-/// Show the leaderboard screen over the app's window, for apps that have no
-/// view controller to present it from. Its "Done" button takes it away.
-pub(super) fn show_over_window(env: &mut Environment) {
+/// Show the leaderboard screen, or with `achievements` the achievements
+/// screen, over the app's window, for apps that have no view controller to
+/// present it from. Its "Done" button takes it away.
+pub(super) fn show_over_window(env: &mut Environment, achievements: bool) {
     let application: id = msg_class![env; UIApplication sharedApplication];
     let window: id = msg![env; application keyWindow];
     if window == nil {
         return;
     }
-    let view_controller: id = msg_class![env; GKLeaderboardViewController new];
+    let view_controller: id = if achievements {
+        msg_class![env; GKAchievementViewController new]
+    } else {
+        msg_class![env; GKLeaderboardViewController new]
+    };
     super::state(env).dashboard = view_controller;
     let view: id = msg![env; view_controller view];
     let bounds: CGRect = msg![env; window bounds];
     () = msg![env; view setFrame:bounds];
     () = msg![env; view_controller viewWillAppear:false];
     () = msg![env; window addSubview:view];
+}
+
+/// Take away a screen shown by [show_over_window]. Returns whether it was one.
+fn close_over_window(env: &mut Environment, view_controller: id) -> bool {
+    if super::state(env).dashboard != view_controller {
+        return false;
+    }
+    let view: id = msg![env; view_controller view];
+    () = msg![env; view removeFromSuperview];
+    super::state(env).dashboard = nil;
+    release(env, view_controller);
+    super::openfeint::dashboard_closed(env);
+    true
 }
 
 fn delegate(env: &mut Environment, view_controller: id) -> id {
@@ -590,12 +690,7 @@ pub const CLASSES: ClassExports = objc_classes! {
 }
 
 - (())_touchHLE_done:(id)_sender {
-    if super::state(env).dashboard == this {
-        let view: id = msg![env; this view];
-        () = msg![env; view removeFromSuperview];
-        super::state(env).dashboard = nil;
-        release(env, this);
-        super::openfeint::dashboard_closed(env);
+    if close_over_window(env, this) {
         return;
     }
     let delegate = delegate(env, this);
@@ -619,10 +714,22 @@ pub const CLASSES: ClassExports = objc_classes! {
 }
 
 - (())loadView {
-    load_view(env, this, "Achievements", "Achievements are not kept by the score server.");
+    load_view(env, this, "Achievements", "Loading…");
+}
+
+- (())viewWillAppear:(bool)_animated {
+    if !super::is_authenticated(env) {
+        show_achievements(env, this, None);
+        return;
+    }
+    retain(env, this);
+    super::start(env, Request::Achievements, Pending::ShowAchievements { view_controller: this });
 }
 
 - (())_touchHLE_done:(id)_sender {
+    if close_over_window(env, this) {
+        return;
+    }
     let delegate = delegate(env, this);
     () = msg![env; delegate achievementViewControllerDidFinish:this];
 }

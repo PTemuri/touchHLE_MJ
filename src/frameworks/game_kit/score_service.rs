@@ -46,6 +46,15 @@ pub struct Entry {
     pub time: f64,
 }
 
+#[derive(Clone, Debug, PartialEq)]
+pub struct Achievement {
+    pub identifier: String,
+    /// From 0 to 100.
+    pub percent: u32,
+    /// Seconds since 1970.
+    pub time: f64,
+}
+
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub enum Scope {
     Today,
@@ -70,6 +79,13 @@ pub enum Request {
         scope: Scope,
         limit: u32,
     },
+    /// Report how far the player has got with an achievement.
+    ReportAchievement {
+        identifier: String,
+        percent: u32,
+    },
+    /// This player's achievements in this game version.
+    Achievements,
 }
 
 #[derive(Debug, PartialEq)]
@@ -81,6 +97,7 @@ pub enum Reply {
     /// The listed scores, and the player's own if it is not one of them.
     /// That one has no rank.
     Board(Vec<Entry>, Option<Entry>),
+    Achievements(Vec<Achievement>),
     Failed(String),
 }
 
@@ -866,7 +883,48 @@ fn perform(
                 .map(|entries| Reply::Board(entries, own))
                 .ok_or("the score server's list of scores could not be read".to_string())
         }
+        Request::ReportAchievement {
+            identifier,
+            percent,
+        } => {
+            let body = vec![
+                ("game", text(game)),
+                ("version", text(version)),
+                ("achievement", text(&identifier)),
+                ("percent", number(percent)),
+            ];
+            signed_exchange(&server, &registered()?, "/v1/achievements", body)?;
+            Ok(Reply::Submitted)
+        }
+        Request::Achievements => {
+            let path = format!(
+                "/v1/achievements?game={}&version={}&player={}",
+                percent_encode(game),
+                percent_encode(version),
+                percent_encode(&registered()?.player_id),
+            );
+            let reply = json_exchange(&server, "GET", &path, &[], &[])?;
+            parse_achievements(&reply)
+                .map(Reply::Achievements)
+                .ok_or("the score server's list of achievements could not be read".to_string())
+        }
     }
+}
+
+fn parse_achievements(reply: &Json) -> Option<Vec<Achievement>> {
+    let Some(Json::Array(achievements)) = reply.get("achievements") else {
+        return None;
+    };
+    achievements
+        .iter()
+        .map(|achievement| {
+            Some(Achievement {
+                identifier: achievement.string("achievement")?.to_string(),
+                percent: achievement.number("percent")?,
+                time: achievement.number("time").unwrap_or(0.0),
+            })
+        })
+        .collect()
 }
 
 #[cfg(test)]
@@ -1042,6 +1100,24 @@ mod tests {
         );
         let incomplete = Json::parse(r#"{"scores": [{"rank": 1}]}"#).unwrap();
         assert_eq!(parse_board(&incomplete), None);
+    }
+
+    #[test]
+    fn test_parse_achievements() {
+        let reply = Json::parse(
+            r#"{"achievements": [{"achievement": "ach.kissthesky", "percent": 100, "time": 2.5}]}"#,
+        )
+        .unwrap();
+        assert_eq!(
+            parse_achievements(&reply),
+            Some(vec![Achievement {
+                identifier: "ach.kissthesky".to_string(),
+                percent: 100,
+                time: 2.5,
+            }])
+        );
+        let incomplete = Json::parse(r#"{"achievements": [{"percent": 1}]}"#).unwrap();
+        assert_eq!(parse_achievements(&incomplete), None);
     }
 
     #[test]
