@@ -53,7 +53,7 @@ use classes::{
     class_getProperty, class_getSuperclass, class_replaceMethod, objc_getClass, objc_lookUpClass,
     ClassHostObject, FakeClass, UnimplementedClass,
 };
-pub(crate) use messages::objc_msgSend;
+pub(crate) use messages::{objc_msgSend, send_from_registers};
 
 pub fn method_for_selector(env: &mut Environment, class: Class, sel: SEL) -> IMP {
     if env.objc.class_has_host_method(class, sel) {

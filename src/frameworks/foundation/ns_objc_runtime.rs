@@ -28,7 +28,7 @@ pub fn NSStringFromClass(env: &mut Environment, class: Class) -> id {
 
 /// Classes from libraries that apps look for and work without, such as
 /// optional advertising SDKs. Asking for these gets nil.
-const ABSENT_CLASSES: &[&str] = &["GADAdView", "GADRequest"];
+const ABSENT_CLASSES: &[&str] = &["GADAdView", "GADRequest", "SecureUDID"];
 
 fn NSClassFromString(env: &mut Environment, string: id) -> Class {
     if string == nil {

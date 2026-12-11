@@ -13,7 +13,7 @@
 
 use super::objects::CallSite;
 use super::{id, nil, Class, ObjC, IMP, SEL};
-use crate::abi::{CallFromHost, GuestRet};
+use crate::abi::{CallFromHost, GuestArg, GuestRet};
 use crate::environment::ThreadId;
 use crate::libc::pthread::cond::{
     pthread_cond_broadcast, pthread_cond_destroy, pthread_cond_init, pthread_cond_t,
@@ -253,6 +253,14 @@ fn objc_msgSend_inner(
         if class == nil {
             assert!(class != orig_class);
 
+            if super2.is_none()
+                && crate::frameworks::foundation::ns_invocation::forward(
+                    env, receiver, selector, orig_class,
+                )
+            {
+                return;
+            }
+
             let class_host_object = env.objc.get_host_object(orig_class).unwrap();
             let &super::ClassHostObject {
                 ref name,
@@ -394,6 +402,23 @@ Type mismatch when sending message {} to {:?}!
             );
         }
     }
+}
+
+/// Send the message that the registers and the stack hold, as a call from the
+/// app would. With `stret`, the first register points to the result.
+pub(crate) fn send_from_registers(env: &mut Environment, stret: bool) {
+    let regs = env.cpu.regs();
+    let (receiver, selector) = if stret {
+        (regs[1], regs[2])
+    } else {
+        (regs[0], regs[1])
+    };
+    let receiver: id = crate::mem::Ptr::from_bits(receiver);
+    let selector = <SEL as GuestArg>::from_regs(&[selector]);
+    objc_msgSend_inner(
+        env, receiver, selector, /* super2: */ None, /* tolerate_type_mismatch: */ true,
+        /* skip_initialize: */ false,
+    )
 }
 
 /// Standard variant of `objc_msgSend`. See [objc_msgSend_inner].

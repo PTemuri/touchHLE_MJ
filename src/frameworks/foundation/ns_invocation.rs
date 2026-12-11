@@ -12,9 +12,23 @@ use crate::libc::string::strdup;
 use crate::mem::{ConstPtr, MutPtr, MutVoidPtr};
 use crate::msg;
 use crate::objc::{
-    autorelease, id, nil, objc_classes, objc_msgSend, release, retain, ClassExports, HostObject,
-    SEL,
+    autorelease, id, msg_send, nil, objc_classes, objc_msgSend, release, retain,
+    send_from_registers, Class, ClassExports, HostObject, SEL,
 };
+use crate::Environment;
+
+/// How many words of the stack a forwarded message keeps, beyond the four
+/// arguments that go in registers.
+const FORWARDED_STACK_WORDS: u32 = 8;
+
+/// A message that its receiver forwards: the registers and stack words it
+/// was sent with, and the result once it has been invoked.
+struct Forwarded {
+    stret: bool,
+    registers: [u32; 4],
+    stack: Vec<u32>,
+    result: [u32; 2],
+}
 
 struct NSInvocationHostObject {
     /// `NSMethodSignature *`
@@ -31,6 +45,7 @@ struct NSInvocationHostObject {
     retained_objects: Vec<id>,
     /// C string copies made by `retainArguments`
     copied_strings: Vec<MutPtr<u8>>,
+    forwarded: Option<Forwarded>,
 }
 impl HostObject for NSInvocationHostObject {}
 
@@ -75,6 +90,7 @@ pub const CLASSES: ClassExports = objc_classes! {
         arguments_retained: false,
         retained_objects: Vec::new(),
         copied_strings: Vec::new(),
+        forwarded: None,
     });
     let res = env.objc.alloc_object(this, host_object, &mut env.mem);
     autorelease(env, res)
@@ -91,6 +107,10 @@ pub const CLASSES: ClassExports = objc_classes! {
         retain(env, target);
         release(env, old_target);
     }
+}
+
+- (SEL)selector {
+    env.objc.borrow::<NSInvocationHostObject>(this).selector.unwrap()
 }
 
 - (())setSelector:(SEL)selector {
@@ -175,6 +195,10 @@ pub const CLASSES: ClassExports = objc_classes! {
 }
 
 - (())invoke {
+    if env.objc.borrow::<NSInvocationHostObject>(this).forwarded.is_some() {
+        invoke_forwarded(env, this);
+        return;
+    }
     // Safeguard: all arguments must be set (except first two)
     let arguments: &Vec<Option<MutVoidPtr>> = env.objc.borrow::<NSInvocationHostObject>(this).arguments.as_ref();
     let set_count = arguments.iter().flatten().count();
@@ -275,3 +299,97 @@ pub const CLASSES: ClassExports = objc_classes! {
 @end
 
 };
+
+/// Hand a message that `receiver`'s class does not implement to its
+/// `forwardInvocation:` method, if it has one. The registers then hold the
+/// result. Returns [false] if the class does not forward messages.
+pub fn forward(env: &mut Environment, receiver: id, selector: SEL, class: Class) -> bool {
+    let Some(forward_selector) = env.objc.lookup_selector("forwardInvocation:") else {
+        return false;
+    };
+    if !env.objc.class_has_method(class, forward_selector) {
+        return false;
+    }
+    let regs = env.cpu.regs();
+    let stret =
+        !(regs[0] == receiver.to_bits() && <SEL as GuestArg>::from_regs(&regs[1..2]) == selector);
+    let registers = [regs[0], regs[1], regs[2], regs[3]];
+    let stack_pointer = regs[Cpu::SP];
+    let stack = (0..FORWARDED_STACK_WORDS)
+        .map(|index| {
+            env.mem
+                .read(ConstPtr::<u32>::from_bits(stack_pointer + index * 4))
+        })
+        .collect();
+    log_dbg!(
+        "Forwarding {} sent to {:?}",
+        selector.as_str(&env.mem),
+        receiver
+    );
+
+    let invocation_class = env.objc.get_known_class("NSInvocation", &mut env.mem);
+    let host_object = Box::new(NSInvocationHostObject {
+        sig: nil,
+        argument_types: Vec::new(),
+        target: nil,
+        selector: Some(selector),
+        arguments: Vec::new(),
+        arguments_retained: false,
+        retained_objects: Vec::new(),
+        copied_strings: Vec::new(),
+        forwarded: Some(Forwarded {
+            stret,
+            registers,
+            stack,
+            result: [0, 0],
+        }),
+    });
+    let invocation = env
+        .objc
+        .alloc_object(invocation_class, host_object, &mut env.mem);
+    () = msg_send(env, (receiver, forward_selector, invocation));
+    let result = env
+        .objc
+        .borrow::<NSInvocationHostObject>(invocation)
+        .forwarded
+        .as_ref()
+        .unwrap()
+        .result;
+    release(env, invocation);
+    let regs = env.cpu.regs_mut();
+    regs[0] = result[0];
+    regs[1] = result[1];
+    true
+}
+
+fn invoke_forwarded(env: &mut Environment, invocation: id) {
+    let host = env.objc.borrow::<NSInvocationHostObject>(invocation);
+    let target = host.target;
+    let forwarded = host.forwarded.as_ref().unwrap();
+    let stret = forwarded.stret;
+    let mut registers = forwarded.registers;
+    let stack = forwarded.stack.clone();
+    registers[usize::from(stret)] = target.to_bits();
+
+    let old_stack_pointer = env.cpu.regs()[Cpu::SP];
+    let stack_pointer = old_stack_pointer - FORWARDED_STACK_WORDS * 4;
+    for (index, &word) in stack.iter().enumerate() {
+        env.mem.write(
+            MutPtr::<u32>::from_bits(stack_pointer + index as u32 * 4),
+            word,
+        );
+    }
+    let regs = env.cpu.regs_mut();
+    regs[Cpu::SP] = stack_pointer;
+    regs[0..4].copy_from_slice(&registers);
+    send_from_registers(env, stret);
+    let regs = env.cpu.regs_mut();
+    let result = [regs[0], regs[1]];
+    regs[Cpu::SP] = old_stack_pointer;
+    env.objc
+        .borrow_mut::<NSInvocationHostObject>(invocation)
+        .forwarded
+        .as_mut()
+        .unwrap()
+        .result = result;
+}
