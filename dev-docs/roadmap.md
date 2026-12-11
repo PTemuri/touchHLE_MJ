@@ -124,8 +124,9 @@ Finished when 17.0.4, 20.0.0 and 21.0.4 are Playable, and a build with high-reso
 * A high-scores screen in the Android app: the leaderboards from the server for each app and version in the library, on a generic background, without starting the game.
 * A resizable home screen widget for Android that shows high scores, with a choice of which apps and versions it covers, and a swipe left or right to move between them.
 * Research which locations and characters can be unlocked in the game as it runs today, and which are locked behind the store and the advertising that cannot be reached. Write the result down per version, with what it would take to make each one reachable.
+* Research integration with Google Play Games: what can and cannot be done without registering a separate app there, and whether the player's Play Games name and avatar can be used so that the name need not be typed in by hand.
 
-Finished when a tapped link comes back to a running game, a server set once serves every build and can be overridden for one, scores can be read in the app and on the home screen without starting a game, and the unlock research is written up under `dev-docs`.
+Finished when a tapped link comes back to a running game, a server set once serves every build and can be overridden for one, scores can be read in the app and on the home screen without starting a game, and the unlock and Play Games research is written up under `dev-docs`.
 
 ## 11. What is still missing in the game
 
