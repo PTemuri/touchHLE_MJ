@@ -931,14 +931,16 @@ impl Window {
             return event;
         };
 
-        // Real touches are dropped while a recording is replayed.
+        // Real touches are dropped while a recording is replayed. Once it has
+        // ended they count again, so that play can go on by hand.
         loop {
             let event = self
                 .high_priority_event
                 .take()
                 .or_else(|| self.event_queue.pop_front());
             match event {
-                Some(Event::TouchesDown(_) | Event::TouchesMove(_) | Event::TouchesUp(_)) => {}
+                Some(Event::TouchesDown(_) | Event::TouchesMove(_) | Event::TouchesUp(_))
+                    if !replayer.has_ended() => {}
                 Some(event) => return Some(event),
                 None => break,
             }

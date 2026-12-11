@@ -231,6 +231,11 @@ impl Replayer {
         self.frame_times.push(seconds_since_last_frame);
     }
 
+    /// Whether [Replayer::take_summary] has reported the end of the replay.
+    pub fn has_ended(&self) -> bool {
+        self.summary_taken
+    }
+
     /// Once the replay has reached its end, a one-line summary with frame
     /// times. Returns it only the first time.
     pub fn take_summary(&mut self, frame: u64) -> Option<String> {
