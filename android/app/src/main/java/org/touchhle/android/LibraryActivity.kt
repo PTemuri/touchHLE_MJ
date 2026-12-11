@@ -16,12 +16,14 @@ import android.net.Uri
 import android.os.Bundle
 import android.provider.DocumentsContract
 import android.text.InputType
+import android.text.TextUtils
 import android.text.format.DateUtils
 import android.util.TypedValue
 import android.view.Gravity
 import android.view.View
 import android.view.ViewGroup
 import android.view.ViewOutlineProvider
+import android.view.WindowManager
 import android.widget.ArrayAdapter
 import android.widget.BaseAdapter
 import android.widget.Button
@@ -52,8 +54,10 @@ class LibraryActivity : Activity() {
             fitsSystemWindows = true
         }
 
+        // With large text the title and both buttons do not fit on one line.
+        val stacked = resources.configuration.fontScale > 1.3f
         val header = LinearLayout(this).apply {
-            orientation = LinearLayout.HORIZONTAL
+            orientation = if (stacked) LinearLayout.VERTICAL else LinearLayout.HORIZONTAL
             gravity = Gravity.CENTER_VERTICAL
             setPadding(dp(20), dp(12), dp(12), dp(8))
         }
@@ -63,10 +67,31 @@ class LibraryActivity : Activity() {
                 setTextSize(TypedValue.COMPLEX_UNIT_SP, 24f)
                 typeface = Typeface.DEFAULT_BOLD
                 setTextColor(themeColor(android.R.attr.textColorPrimary))
+                setSingleLine(true)
             },
-            LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f)
+            if (stacked) {
+                LinearLayout.LayoutParams(
+                    ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT
+                )
+            } else {
+                LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f)
+            }
         )
-        header.addView(
+        val buttons = if (stacked) {
+            LinearLayout(this).apply {
+                orientation = LinearLayout.HORIZONTAL
+                gravity = Gravity.END
+                header.addView(
+                    this,
+                    LinearLayout.LayoutParams(
+                        ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT
+                    )
+                )
+            }
+        } else {
+            header
+        }
+        buttons.addView(
             Button(this).apply {
                 text = "Online"
                 setOnClickListener { showOnline() }
@@ -75,7 +100,7 @@ class LibraryActivity : Activity() {
                 ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT
             ).apply { marginEnd = dp(8) }
         )
-        header.addView(
+        buttons.addView(
             Button(this).apply {
                 text = "Add game"
                 setOnClickListener { pickFiles() }
@@ -465,7 +490,7 @@ class LibraryActivity : Activity() {
         val content = dialogContent()
         content.addView(name)
         content.addView(caption("Leave empty to use the game's own name. Home screen shortcuts always use the game's own name."))
-        AlertDialog.Builder(this)
+        val dialog = AlertDialog.Builder(this)
             .setTitle("Rename")
             .setView(content)
             .setPositiveButton("Save") { _, _ ->
@@ -473,7 +498,10 @@ class LibraryActivity : Activity() {
                 reload()
             }
             .setNegativeButton("Cancel", null)
-            .show()
+            .create()
+        dialog.window?.setSoftInputMode(WindowManager.LayoutParams.SOFT_INPUT_STATE_VISIBLE)
+        dialog.show()
+        name.requestFocus()
     }
 
     private fun confirmReset(game: Game) {
@@ -556,11 +584,13 @@ class LibraryActivity : Activity() {
                 setTextSize(TypedValue.COMPLEX_UNIT_SP, 17f)
                 setTextColor(themeColor(android.R.attr.textColorPrimary))
                 setSingleLine(true)
+                ellipsize = TextUtils.TruncateAt.END
             }
             val subtitle = TextView(context).apply {
                 setTextSize(TypedValue.COMPLEX_UNIT_SP, 13f)
                 setTextColor(themeColor(android.R.attr.textColorSecondary))
-                setSingleLine(true)
+                maxLines = 2
+                ellipsize = TextUtils.TruncateAt.END
             }
             val more = TextView(context).apply {
                 text = "⋮"
