@@ -428,11 +428,20 @@ fn put_pixel(
             pixels[first_component_idx] = (a * 255.0) as u8;
         }
         _ => {
-            pixels[first_component_idx + pixel_offset.0] = (r * 255.0) as u8;
-            pixels[first_component_idx + pixel_offset.1] = (g * 255.0) as u8;
-            pixels[first_component_idx + pixel_offset.2] = (b * 255.0) as u8;
+            // Gamma encoding raises a premultiplied component above its
+            // alpha. Apps that divide by alpha in 8 bits then overflow, and a
+            // nearly opaque white turns black, so keep it at most alpha.
+            let alpha = (a * 255.0) as u8;
+            let limit = match data.alpha_info {
+                kCGImageAlphaPremultipliedLast | kCGImageAlphaPremultipliedFirst => alpha,
+                _ => u8::MAX,
+            };
+            let component = |value: CGFloat| ((value * 255.0) as u8).min(limit);
+            pixels[first_component_idx + pixel_offset.0] = component(r);
+            pixels[first_component_idx + pixel_offset.1] = component(g);
+            pixels[first_component_idx + pixel_offset.2] = component(b);
             if let Some(alpha_offset) = pixel_offset.3 {
-                pixels[first_component_idx + alpha_offset] = (a * 255.0) as u8;
+                pixels[first_component_idx + alpha_offset] = alpha;
             }
         }
     }
@@ -632,6 +641,32 @@ impl CGBitmapContextDrawer<'_> {
 }
 
 #[cfg(test)]
+#[test]
+fn premultiplied_components_stay_within_alpha() {
+    let data = CGBitmapContextData {
+        data: crate::mem::Ptr::null(),
+        data_is_owned: false,
+        width: 1,
+        height: 1,
+        bits_per_component: 8,
+        bytes_per_row: 4,
+        color_space: kCGColorSpaceGenericRGB,
+        alpha_info: kCGImageAlphaPremultipliedLast,
+    };
+    let mut pixels = [0u8; 4];
+    let nearly_opaque_white = (0.996, 0.996, 0.996, 0.996);
+    put_pixel(
+        &data,
+        &mut pixels,
+        (0, 0),
+        nearly_opaque_white,
+        false,
+        kCGBlendModeNormal,
+    );
+    assert!(pixels[..3].iter().all(|&component| component <= pixels[3]));
+    assert_eq!(pixels[3], 253);
+}
+
 #[test]
 fn test_iter_transformed_pixels() {
     use super::CGSize;
