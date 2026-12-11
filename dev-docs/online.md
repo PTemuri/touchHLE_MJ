@@ -29,7 +29,7 @@ Leaderboards are kept per game and per game version: a score from 2.0.7 is never
 | 12.0.0 | score, height, coins | The OpenFeint button in the settings bar opens the leaderboard screen. |
 | 16.0.3 | the weekly score, with the character used | The game's own "Weekly rank" box on the Game Over screen shows the three best players with their characters. The Game Center button in the settings bar leads to the leaderboard screen. |
 
-The leaderboard screen is touchHLE's. It lists the best score of each player, highlights yours, and steps through the leaderboards of that game version with "Next". The achievements screen says that there are none.
+The leaderboard screen is touchHLE's. It lists the best score of each player, highlights yours, and steps through the leaderboards of that game version with "Next". It is drawn over one of the game's own wallpapers where the build has one (2.0.7 and later) and over its launch picture otherwise, with a heading and a panel in the colours of the game's own screens. The achievements screen says that there are none.
 
 Every player on a server counts as a friend of every other, so "friends" leaderboards show everyone.
 

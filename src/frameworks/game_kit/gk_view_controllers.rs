@@ -12,6 +12,7 @@ use super::gk_leaderboard::{scope, GKLeaderboardTimeScope, GKLeaderboardTimeScop
 use super::score_service::{Entry, Request};
 use super::Pending;
 use crate::frameworks::core_graphics::{CGFloat, CGPoint, CGRect, CGSize};
+use crate::frameworks::foundation::ns_string::get_static_str;
 use crate::frameworks::foundation::NSInteger;
 use crate::frameworks::uikit::ui_font::{
     UITextAlignment, UITextAlignmentCenter, UITextAlignmentLeft, UITextAlignmentRight,
@@ -22,12 +23,37 @@ use crate::objc::{
 use crate::Environment;
 
 const BAR_HEIGHT: CGFloat = 44.0;
-const ROW_HEIGHT: CGFloat = 32.0;
-const MARGIN: CGFloat = 14.0;
-const RANK_WIDTH: CGFloat = 34.0;
-const SCORE_WIDTH: CGFloat = 110.0;
-const FONT_SIZE: CGFloat = 16.0;
+const TITLE_HEIGHT: CGFloat = 40.0;
+const TITLE_FONT_SIZE: CGFloat = 26.0;
+const PANEL_MARGIN: CGFloat = 12.0;
+const PANEL_BORDER: CGFloat = 2.0;
+const PANEL_RADIUS: CGFloat = 12.0;
+const PANEL_PADDING: CGFloat = 8.0;
+const ROW_HEIGHT: CGFloat = 34.0;
+const RANK_WIDTH: CGFloat = 36.0;
+const SCORE_WIDTH: CGFloat = 104.0;
+const FONT_SIZE: CGFloat = 17.0;
 const UIBarButtonSystemItemDone: NSInteger = 0;
+
+/// Pictures to put behind the screen, if the app has one of them: Mega
+/// Jump's wallpapers, then any app's launch picture.
+const BACKGROUNDS: &[&str] = &[
+    "Mega-Jump-Wallpaper-Title-02.jpg",
+    "MegaJump-Wallpaper-Title-01.jpg",
+    "Default.png",
+];
+
+type Rgba = (CGFloat, CGFloat, CGFloat, CGFloat);
+const FALLBACK_BACKGROUND: Rgba = (0.05, 0.12, 0.24, 1.0);
+const BACKGROUND_SHADE: Rgba = (0.0, 0.0, 0.0, 0.25);
+const TITLE_COLOR: Rgba = (1.0, 0.84, 0.10, 1.0);
+const TITLE_SHADOW_COLOR: Rgba = (0.60, 0.13, 0.0, 1.0);
+const PANEL_BORDER_COLOR: Rgba = (0.45, 0.80, 1.0, 1.0);
+const PANEL_COLOR: Rgba = (0.02, 0.04, 0.08, 0.82);
+const TEXT_COLOR: Rgba = (1.0, 1.0, 1.0, 1.0);
+const OWN_ROW_COLOR: Rgba = (1.0, 1.0, 1.0, 0.16);
+const DONE_COLOR: Rgba = (0.33, 0.70, 0.13, 1.0);
+const NEXT_COLOR: Rgba = (0.90, 0.09, 0.49, 1.0);
 
 #[derive(Default)]
 pub(super) struct ViewControllerState {
@@ -40,10 +66,39 @@ pub(super) struct ViewControllerState {
     board: usize,
     /// `UINavigationItem*`. Retained by the navigation bar.
     navigation_item: id,
-    /// `UILabel*` in the middle of the screen. Retained by its superview.
+    /// The `UILabel*` of the title and the one drawn under it as its shadow.
+    /// Retained by their superview.
+    title_labels: [id; 2],
+    /// The `UIView*` that the list is drawn in. Retained by its superview.
+    panel: id,
+    /// `UILabel*` in the middle of the panel. Retained by its superview.
     message: id,
-    /// The labels of the listed scores. Retained by their superview.
+    /// The views of the listed scores. Retained by their superview.
     rows: Vec<id>,
+}
+
+fn color(env: &mut Environment, (red, green, blue, alpha): Rgba) -> id {
+    msg_class![env; UIColor colorWithRed:red green:green blue:blue alpha:alpha]
+}
+
+fn filled_view(
+    env: &mut Environment,
+    parent: id,
+    frame: CGRect,
+    fill: Rgba,
+    radius: CGFloat,
+) -> id {
+    let view: id = msg_class![env; UIView alloc];
+    let view: id = msg![env; view initWithFrame:frame];
+    let fill = color(env, fill);
+    () = msg![env; view setBackgroundColor:fill];
+    if radius > 0.0 {
+        let layer: id = msg![env; view layer];
+        () = msg![env; layer setCornerRadius:radius];
+    }
+    () = msg![env; parent addSubview:view];
+    release(env, view);
+    view
 }
 
 fn label(
@@ -52,19 +107,16 @@ fn label(
     frame: CGRect,
     alignment: UITextAlignment,
     text: &str,
-    highlighted: bool,
+    text_color: Rgba,
+    font_size: CGFloat,
 ) -> id {
     let label: id = msg_class![env; UILabel alloc];
     let label: id = msg![env; label initWithFrame:frame];
     let clear: id = msg_class![env; UIColor clearColor];
     () = msg![env; label setBackgroundColor:clear];
-    let color: id = if highlighted {
-        msg_class![env; UIColor yellowColor]
-    } else {
-        msg_class![env; UIColor whiteColor]
-    };
-    () = msg![env; label setTextColor:color];
-    let font: id = msg_class![env; UIFont systemFontOfSize:FONT_SIZE];
+    let text_color = color(env, text_color);
+    () = msg![env; label setTextColor:text_color];
+    let font: id = msg_class![env; UIFont boldSystemFontOfSize:font_size];
     () = msg![env; label setFont:font];
     () = msg![env; label setTextAlignment:alignment];
     let text = super::new_string(env, text);
@@ -75,75 +127,189 @@ fn label(
     label
 }
 
-/// Build the screen: a bar with a title and a "Done" button over a dark
-/// page with one message in the middle.
+fn bar_button(
+    env: &mut Environment,
+    view_controller: id,
+    title: Option<&str>,
+    action: &str,
+    tint: Rgba,
+) -> id {
+    let action = env.objc.lookup_selector(action).unwrap();
+    let item: id = msg_class![env; UIBarButtonItem alloc];
+    let item: id = match title {
+        Some(title) => {
+            let title = super::new_string(env, title);
+            let item: id = msg![env; item initWithTitle:title
+                                                  style:(0 as NSInteger)
+                                                 target:view_controller
+                                                 action:action];
+            release(env, title);
+            item
+        }
+        None => msg![env; item initWithBarButtonSystemItem:UIBarButtonSystemItemDone
+                                                    target:view_controller
+                                                    action:action],
+    };
+    let tint = color(env, tint);
+    () = msg![env; item setTintColor:tint];
+    item
+}
+
+/// Build the screen in the app's own look as far as that can be had: one of
+/// its pictures behind, a title in the colours of its headings, and a dark
+/// panel with a light edge for the list, holding one message for now.
 fn load_view(env: &mut Environment, view_controller: id, title: &str, message: &str) {
     let screen: id = msg_class![env; UIScreen mainScreen];
     let bounds: CGRect = msg![env; screen bounds];
+    let width = bounds.size.width;
 
     let root: id = msg_class![env; UIView alloc];
     let root: id = msg![env; root initWithFrame:bounds];
-    let background: id = msg_class![env; UIColor colorWithWhite:(0.13 as CGFloat)
-                                                          alpha:(1.0 as CGFloat)];
-    () = msg![env; root setBackgroundColor:background];
+    let fallback = color(env, FALLBACK_BACKGROUND);
+    () = msg![env; root setBackgroundColor:fallback];
+
+    let bundle: id = msg_class![env; NSBundle mainBundle];
+    for &name in BACKGROUNDS {
+        let name = get_static_str(env, name);
+        let path: id = msg![env; bundle pathForResource:name ofType:nil];
+        if path == nil {
+            continue;
+        }
+        let image: id = msg_class![env; UIImage imageNamed:name];
+        if image == nil {
+            continue;
+        }
+        let picture: id = msg_class![env; UIImageView alloc];
+        let picture: id = msg![env; picture initWithImage:image];
+        () = msg![env; picture setFrame:bounds];
+        () = msg![env; root addSubview:picture];
+        release(env, picture);
+        filled_view(env, root, bounds, BACKGROUND_SHADE, 0.0);
+        break;
+    }
 
     let bar_frame = CGRect {
         origin: CGPoint { x: 0.0, y: 0.0 },
         size: CGSize {
-            width: bounds.size.width,
+            width,
             height: BAR_HEIGHT,
         },
     };
     let bar: id = msg_class![env; UINavigationBar alloc];
     let bar: id = msg![env; bar initWithFrame:bar_frame];
-    let title = super::new_string(env, title);
+    let clear: id = msg_class![env; UIColor clearColor];
+    () = msg![env; bar setTintColor:clear];
     let item: id = msg_class![env; UINavigationItem alloc];
-    let item: id = msg![env; item initWithTitle:title];
-    let done_selector = env.objc.lookup_selector("_touchHLE_done:").unwrap();
-    let done: id = msg_class![env; UIBarButtonItem alloc];
-    let done: id = msg![env; done initWithBarButtonSystemItem:UIBarButtonSystemItemDone
-                                                       target:view_controller
-                                                       action:done_selector];
+    let item: id = msg![env; item initWithTitle:nil];
+    let done = bar_button(env, view_controller, None, "_touchHLE_done:", DONE_COLOR);
     () = msg![env; item setRightBarButtonItem:done];
     () = msg![env; bar pushNavigationItem:item animated:false];
-    super::state(env)
-        .view_controllers
-        .entry(view_controller)
-        .or_default()
-        .navigation_item = item;
     () = msg![env; root addSubview:bar];
     release(env, done);
     release(env, item);
-    release(env, title);
     release(env, bar);
+
+    let mut title_labels = [nil; 2];
+    for (index, (offset, text_color)) in [(2.0, TITLE_SHADOW_COLOR), (0.0, TITLE_COLOR)]
+        .into_iter()
+        .enumerate()
+    {
+        let frame = CGRect {
+            origin: CGPoint {
+                x: 0.0,
+                y: BAR_HEIGHT - 2.0 + offset,
+            },
+            size: CGSize {
+                width,
+                height: TITLE_HEIGHT,
+            },
+        };
+        title_labels[index] = label(
+            env,
+            root,
+            frame,
+            UITextAlignmentCenter,
+            "",
+            text_color,
+            TITLE_FONT_SIZE,
+        );
+    }
+
+    let panel_top = BAR_HEIGHT + TITLE_HEIGHT + 6.0;
+    let border_frame = CGRect {
+        origin: CGPoint {
+            x: PANEL_MARGIN,
+            y: panel_top,
+        },
+        size: CGSize {
+            width: width - 2.0 * PANEL_MARGIN,
+            height: bounds.size.height - panel_top - PANEL_MARGIN,
+        },
+    };
+    let border = filled_view(env, root, border_frame, PANEL_BORDER_COLOR, PANEL_RADIUS);
+    let panel_frame = CGRect {
+        origin: CGPoint {
+            x: PANEL_BORDER,
+            y: PANEL_BORDER,
+        },
+        size: CGSize {
+            width: border_frame.size.width - 2.0 * PANEL_BORDER,
+            height: border_frame.size.height - 2.0 * PANEL_BORDER,
+        },
+    };
+    let panel = filled_view(
+        env,
+        border,
+        panel_frame,
+        PANEL_COLOR,
+        PANEL_RADIUS - PANEL_BORDER,
+    );
 
     let message_frame = CGRect {
         origin: CGPoint {
-            x: MARGIN,
-            y: BAR_HEIGHT,
+            x: PANEL_PADDING,
+            y: 0.0,
         },
         size: CGSize {
-            width: bounds.size.width - 2.0 * MARGIN,
-            height: bounds.size.height - BAR_HEIGHT,
+            width: panel_frame.size.width - 2.0 * PANEL_PADDING,
+            height: panel_frame.size.height,
         },
     };
     let message = label(
         env,
-        root,
+        panel,
         message_frame,
         UITextAlignmentCenter,
         message,
-        false,
+        TEXT_COLOR,
+        FONT_SIZE,
     );
     () = msg![env; message setNumberOfLines:(0 as NSInteger)];
-    super::state(env)
+
+    let view_state = super::state(env)
         .view_controllers
         .entry(view_controller)
-        .or_default()
-        .message = message;
+        .or_default();
+    view_state.navigation_item = item;
+    view_state.title_labels = title_labels;
+    view_state.panel = panel;
+    view_state.message = message;
+    set_title(env, view_controller, title);
 
     () = msg![env; view_controller setView:root];
     release(env, root);
+}
+
+fn set_title(env: &mut Environment, view_controller: id, title: &str) {
+    let title_labels = super::state(env)
+        .view_controllers
+        .get(&view_controller)
+        .map_or([nil; 2], |state| state.title_labels);
+    let title = super::new_string(env, &title.to_uppercase());
+    for title_label in title_labels {
+        () = msg![env; title_label setText:title];
+    }
+    release(env, title);
 }
 
 /// What to call a leaderboard on screen: the end of its category, which is
@@ -163,14 +329,11 @@ fn request_board(env: &mut Environment, view_controller: id) {
     };
     let category = view_state.boards.get(view_state.board).cloned();
     let time_scope = view_state.time_scope;
-    let navigation_item = view_state.navigation_item;
 
     let title = category
         .as_deref()
         .map_or("Leaderboard".to_string(), board_title);
-    let title = super::new_string(env, &title);
-    () = msg![env; navigation_item setTitle:title];
-    release(env, title);
+    set_title(env, view_controller, &title);
 
     retain(env, view_controller);
     super::start(
@@ -206,16 +369,15 @@ pub(super) fn show_boards(env: &mut Environment, view_controller: id, boards: Op
     view_state.boards = boards;
 
     if has_several {
-        let next_selector = env.objc.lookup_selector("_touchHLE_next:").unwrap();
-        let title = super::new_string(env, "Next");
-        let next: id = msg_class![env; UIBarButtonItem alloc];
-        let next: id = msg![env; next initWithTitle:title
-                                              style:(0 as NSInteger)
-                                             target:view_controller
-                                             action:next_selector];
+        let next = bar_button(
+            env,
+            view_controller,
+            Some("Next"),
+            "_touchHLE_next:",
+            NEXT_COLOR,
+        );
         () = msg![env; navigation_item setLeftBarButtonItem:next];
         release(env, next);
-        release(env, title);
     }
     request_board(env, view_controller);
 }
@@ -254,36 +416,56 @@ pub(super) fn show_entries(env: &mut Environment, view_controller: id, entries: 
     set_message(env, view_controller, "");
 
     let local_player_id = super::local_player_id(env);
-    let root: id = msg![env; view_controller view];
-    let bounds: CGRect = msg![env; root bounds];
-    let visible_rows = ((bounds.size.height - BAR_HEIGHT - MARGIN) / ROW_HEIGHT) as usize;
+    let panel = super::state(env)
+        .view_controllers
+        .get(&view_controller)
+        .map_or(nil, |state| state.panel);
+    let bounds: CGRect = msg![env; panel bounds];
+    let visible_rows = ((bounds.size.height - 2.0 * PANEL_PADDING) / ROW_HEIGHT) as usize;
     let mut rows = Vec::new();
     for (index, entry) in entries.iter().take(visible_rows).enumerate() {
-        let highlighted = Some(&entry.player_id) == local_player_id.as_ref();
-        let y = BAR_HEIGHT + MARGIN / 2.0 + index as CGFloat * ROW_HEIGHT;
-        let name_x = MARGIN + RANK_WIDTH;
-        let score_x = bounds.size.width - MARGIN - SCORE_WIDTH;
+        let is_own = Some(&entry.player_id) == local_player_id.as_ref();
+        let y = PANEL_PADDING + index as CGFloat * ROW_HEIGHT;
+        if is_own {
+            let frame = CGRect {
+                origin: CGPoint {
+                    x: PANEL_PADDING / 2.0,
+                    y: y + 1.0,
+                },
+                size: CGSize {
+                    width: bounds.size.width - PANEL_PADDING,
+                    height: ROW_HEIGHT - 2.0,
+                },
+            };
+            rows.push(filled_view(env, panel, frame, OWN_ROW_COLOR, 6.0));
+        }
+        let name_x = PANEL_PADDING + RANK_WIDTH;
+        let score_x = bounds.size.width - PANEL_PADDING - SCORE_WIDTH;
+        let name_color = if is_own { TITLE_COLOR } else { TEXT_COLOR };
         let columns = [
             (
-                MARGIN,
-                RANK_WIDTH,
+                PANEL_PADDING + 4.0,
+                RANK_WIDTH - 4.0,
                 UITextAlignmentLeft,
-                format!("{}.", entry.rank),
+                entry.rank.to_string(),
+                TITLE_COLOR,
             ),
             (
                 name_x,
                 score_x - name_x,
                 UITextAlignmentLeft,
                 entry.name.clone(),
+                name_color,
             ),
             (
                 score_x,
-                SCORE_WIDTH,
+                SCORE_WIDTH - 4.0,
                 UITextAlignmentRight,
                 entry.value.to_string(),
+                name_color,
             ),
         ];
-        for (x, width, alignment, text) in columns {
+        for (x, width, alignment, text, text_color) in columns {
             let frame = CGRect {
                 origin: CGPoint { x, y },
                 size: CGSize {
@@ -291,7 +473,9 @@ pub(super) fn show_entries(env: &mut Environment, view_controller: id, entries: 
                     height: ROW_HEIGHT,
                 },
             };
-            rows.push(label(env, root, frame, alignment, &text, highlighted));
+            rows.push(label(
+                env, panel, frame, alignment, &text, text_color, FONT_SIZE,
+            ));
         }
     }
     if let Some(state) = super::state(env).view_controllers.get_mut(&view_controller) {

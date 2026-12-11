@@ -77,6 +77,9 @@ struct UIBarButtonItemHostObject {
     image: id,
     /// `UIView*`, retained.
     custom_view: id,
+    /// `UIColor*`, retained. The colour of the button of an item with a
+    /// title.
+    tint_color: id,
     system_item: Option<UIBarButtonSystemItem>,
     style: UIBarButtonItemStyle,
     width: CGFloat,
@@ -94,6 +97,7 @@ impl Default for UIBarButtonItemHostObject {
             title: nil,
             image: nil,
             custom_view: nil,
+            tint_color: nil,
             system_item: None,
             style: 0,
             width: 0.0,
@@ -163,6 +167,7 @@ fn make_button(env: &mut Environment, bar: id, item: id) -> (id, CGSize) {
     let &UIBarButtonItemHostObject {
         title,
         image,
+        tint_color,
         system_item,
         style,
         width,
@@ -198,7 +203,9 @@ fn make_button(env: &mut Environment, bar: id, item: id) -> (id, CGSize) {
         () = msg![env; button setTitleColor:white forState:UIControlStateNormal];
         let is_done =
             style == UIBarButtonItemStyleDone || system_item == Some(UIBarButtonSystemItemDone);
-        let background: id = if is_done {
+        let background: id = if tint_color != nil {
+            tint_color
+        } else if is_done {
             msg_class![env; UIColor colorWithRed:(0.22 as CGFloat)
                                            green:(0.45 as CGFloat)
                                             blue:(0.90 as CGFloat)
@@ -721,10 +728,17 @@ pub const CLASSES: ClassExports = objc_classes! {
 }
 
 - (())dealloc {
-    let &UIBarButtonItemHostObject { title, image, custom_view, .. } = env.objc.borrow(this);
+    let &UIBarButtonItemHostObject {
+        title,
+        image,
+        custom_view,
+        tint_color,
+        ..
+    } = env.objc.borrow(this);
     release(env, title);
     release(env, image);
     release(env, custom_view);
+    release(env, tint_color);
     env.objc.dealloc_object(this, &mut env.mem)
 }
 
@@ -774,6 +788,12 @@ forControlEvents:(NSUInteger)_events {
 }
 - (())setWidth:(CGFloat)width {
     env.objc.borrow_mut::<UIBarButtonItemHostObject>(this).width = width;
+}
+- (())setTintColor:(id)color { // UIColor*
+    retain(env, color);
+    let host_object = env.objc.borrow_mut::<UIBarButtonItemHostObject>(this);
+    let old_color = std::mem::replace(&mut host_object.tint_color, color);
+    release(env, old_color);
 }
 
 @end
