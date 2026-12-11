@@ -18,7 +18,7 @@ All builds are unencrypted. Testing was done with the Android build of this bran
 | 20.0.0 | 4.3 | 6.1 | armv7 | `a43996e5fde2851af1867b5bcab09df4` | Playable |
 | 21.0.4 | 5.0 | 8.3 | armv7 | `af5bdf67c2465352066c433a1404028c` | Playable |
 
-2.0.2, 2.0.7, 12.0.0, 16.0.3, 17.0.4, 20.0.0 and 21.0.4 each have a recorded round in `tests/mega-jump-recordings` that replays to the same Game Over screen every time ([replays.md](replays.md)). Their frame-time and CPU baselines are in [performance.md](performance.md).
+2.0.2, 2.0.7, 12.0.0, 16.0.3, 17.0.4, 20.0.0 and 21.0.4 each have a recorded round (20.0.0 and 21.0.4 on their default iPhone 5 screen) in `tests/mega-jump-recordings` that replays to the same Game Over screen every time ([replays.md](replays.md)). Their frame-time and CPU baselines are in [performance.md](performance.md).
 
 What "Playable" covers:
 
@@ -51,7 +51,9 @@ Remaining problems:
 * Keychain items are kept in `Library/Keychains/touchHLE_keychain.plist` inside the app's sandbox. OpenFeint stores the keys of its encrypted save files there.
 * The app picker shows each app's version under its name and sorts builds of the same app by version. On Android a library screen takes the picker's place; see [android-app.md](android-app.md).
 * Tilt control uses the device accelerometer.
-* `--scale-hack=N` raises the rendering resolution. `--device-family=iPad` has no effect, the game is iPhone-only.
+* `--scale-hack=N` raises the rendering resolution.
+* Screens: `--device=` chooses the original iPhone (320×480 points), the iPhone 4 (the same at scale 2), the iPhone 5 (320×568 at scale 2) or the iPad, and the library's Options offer the same choice. Builds with an iPhone 5 launch image (20.0.0 and 21.0.4) get the iPhone 5 by default and draw their high-resolution `-hd` art at the phone's native resolution on the taller screen; the rest get the original iPhone. On a Retina screen an app that asks for it gets a drawable at twice the resolution: views keep their `contentScaleFactor`, layers their `contentsScale`, and composition works at the screen's scale. Up to 17.0.4 the game is iPhone-only and has no high-resolution art, so the iPhone 4 only makes it sharper where it draws text itself.
+* 20.0.0 and 21.0.4 are universal, but as an iPad they lay out the menu at iPhone size in a corner of the screen, so the iPad choice is not usable for them yet.
 
 ## Fixes
 

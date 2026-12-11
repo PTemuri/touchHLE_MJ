@@ -125,6 +125,8 @@ High-resolution game art ships only in 20.0.0 and 21.0.4 (`-hd` atlases, iPad an
 
 Finished when 17.0.4, 20.0.0 and 21.0.4 are Playable, and a build with high-resolution assets renders them at native scale with touch input lined up.
 
+Done in December 2026, apart from the iPad: 17.0.4, 20.0.0 and 21.0.4 are Playable, each with a recorded round, and 20.0.0 and 21.0.4 run by default on an emulated iPhone 5 with their `-hd` art at native resolution and touch lined up. The runtime (items 1 to 4) is in place; see [mega-jump.md](mega-jump.md) for every addition. The iPhone 4 and iPhone 5 screens and the per-game device choice exist (`--device=`, and Device in the library's Options). The iPad screen runs the universal builds but they lay out at iPhone size in a corner, so it is not usable yet. Item 5 found no other builds: no listing of other versions turned up during the work. Still missing in the newer builds: Core Graphics paths and strokes (accepted, drawn as nothing) and the game's own font.
+
 ## 10. Links, score settings and score views
 
 * Opening a link must not end the game. Today every link the game opens (the Facebook, Twitter and YouTube buttons, and any other `openURL:`) goes to the device's browser and touchHLE exits, as apps of that time expected. Open the browser and keep the game alive, so that coming back resumes it.
