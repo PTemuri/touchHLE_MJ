@@ -83,6 +83,8 @@ Done in December 2026 for the routine builds (2.0.2, 2.0.7, 12.0.0, 16.0.3): rep
 
 Finished when every dependency is current or has a written reason not to be, and the app runs on the oldest and newest supported Android versions.
 
+Done in December 2026, apart from one check: every dependency is current or has a written reason not to be ([dependencies.md](dependencies.md)), and the effect on CPU time is in [performance.md](performance.md). The app runs on Android 16 (the Galaxy S22), and on an Android 17 emulator with 16 KB pages it starts and runs the game's own start-up, but the emulator's OpenGL ES 1.1 cannot show the game (software rendering cannot make its frame buffer, and the host GPU path crashes in the emulator's driver). The oldest supported version, Android 5.0, has not been checked: the 64-bit ARM images for Android 5.0 and 7.0 hang at boot in the emulator on this Mac, so it needs a real device.
+
 ## 7. Android app, second round
 
 * Send an `.ipa` from one device to another through the system share sheet.

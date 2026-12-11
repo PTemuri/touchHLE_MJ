@@ -12,7 +12,7 @@ PASS com.getsetgames.megajump 16.0.3: Replay finished: 5563 frames in 94.5 s, fr
 
 * Frame times are real time between presented frames. Mega Jump runs at the 60 Hz cap whenever the device keeps up, so the average sits near 16.7 ms and mostly shows whether frames were missed. The longest frame is the level loading.
 * CPU time is what all threads of the emulator process used from the first frame to the end of the replay: the emulator, the GPU driver's threads and the audio threads. It is the number that shows the cost of a change while the frame rate stays capped.
-* The number of Objective-C messages is the same on every replay; a change in it means the game did something different.
+* The number of Objective-C messages is the same on every replay give or take one (see [replays.md](replays.md)); a larger change means the game did something different.
 
 `dev-scripts/profile-on-android.sh <app.ipa> <recording.txt> [seconds]` replays a recording while simpleperf samples the emulator process, then writes reports by library and by function to `./profile/`. It needs the NDK for the host side of simpleperf and the unstripped `libtouchHLE.so` of the installed build. The app declares itself `profileable` by the shell so that release builds can be sampled. On the Galaxy S22 neither hardware counters nor sampling another app's process are open to the shell, so the script samples the CPU clock with simpleperf running as the app (`--app`).
 
@@ -38,7 +38,7 @@ After:
 | 12.0.0 | 5892 | 99.5–99.9 s | 16.9–17.0 ms | 20.8–21.2 ms | 906–1152 ms | 61.8–67.1 s |
 | 16.0.3 | 5563 | 94.4–94.7 s | 17.0 ms | 18.9–19.0 ms | 822–1030 ms | 63.3–63.9 s |
 
-CPU time fell by between a fifth and a third. The "after" numbers are from the final build of stage 5, which also made UUIDs reproducible: before that, one replay of 2.0.7 and one of 16.0.3 sent one Objective-C message more or fewer than the others, because the ad SDK in them sends a random UUID. Since then every replay of a build has sent the same number.
+CPU time fell by between a fifth and a third. The "after" numbers are from the final build of stage 5, which also made UUIDs reproducible, because the ad SDK in 16.0.3 sends a random one. That did not remove the occasional replay that sends one Objective-C message more or fewer: a stage 5 build did it again in stage 6 (16.0.3, 7303142 instead of 7303143).
 
 With `--zombie-objects` all four rounds replay to the same end with no messages to freed objects, using 84.3, 67.0, 68.2 and 64.8 s of CPU time (2.0.2, 2.0.7, 12.0.0, 16.0.3).
 
@@ -58,3 +58,16 @@ A 60-second profile of the 16.0.3 round, starting after loading, sampled at 1000
 Before, 40 % of all samples were in `dlsym` and most of the rest of the linker's share in the allocator and lookups around it. touchHLE loaded the whole table of OpenGL ES functions by name every time it made a context current, and it switches between the app's context and the compositor's context several times a frame. On Android the contexts come from EGL, whose function pointers do not depend on the context, so the table is now loaded once. Other platforms still reload it, because there a context can come from WGL or GLX.
 
 After the change no single function stands out. The largest are message dispatch (`objc_msgSend_inner`, 5.8 %), OpenAL Soft's mixing (`Compressor::process` and `renderSamples`, 7.2 %), the check for classes that still need `+initialize` (`maybe_initialize_class`, 3.7 %), dynarmic's lookup of translated code (3.4 %), compositing (2.6 %) and SipHash for the Objective-C object table (2.3 %). These are the next candidates, each worth a few per cent at most.
+
+## Stage 6 dependency updates
+
+SDL 2.26.4 to 2.32.10, OpenAL Soft to 1.25.2 and the Android build to SDK 37 ([dependencies.md](dependencies.md)). CPU time in seconds, stage 5 build and stage 6 build replayed alternately in one session, two replays each:
+
+| Build | Stage 5 | Stage 6 | Change |
+| --- | --- | --- | --- |
+| 2.0.2 | 83.8, 84.0 | 84.6, 87.6 | +3 % |
+| 2.0.7 | 65.5, 66.3 | 64.0, 68.6 | +1 % |
+| 12.0.0 | 66.8, 67.1 | 70.0, 70.7 | +5 % |
+| 16.0.3 | 62.1, 64.8 | 65.4, 66.1 | +4 % |
+
+Frame times did not change. A build with the new SDL and the old OpenAL Soft used 66.4 and 66.7 s for 12.0.0 and 63.8 and 64.1 s for 16.0.3, against 67.4 to 70.7 s (five replays) and 59.9 to 66.1 s (five replays) with OpenAL Soft 1.25.2, so the increase in 12.0.0 comes from OpenAL Soft: 1.25.2 resamples with a cubic spline by default where the old version used linear interpolation, which costs more but should sound cleaner. The other differences are within what two replays of the same build differ by.
