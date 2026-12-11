@@ -146,13 +146,13 @@ jobs:
       uses: actions/cache@v6
       with:
         path: gradle
-        key: gradle-9.9.3
+        key: gradle-9.9.4
     - if: ${{ steps.cache-gradle.outputs.cache-hit != 'true' }}
       name: Download Gradle
-      run: curl -L -o gradle-9.9.3-bin.zip "https://services.gradle.org/distributions/gradle-9.9.3-bin.zip"
+      run: curl -L -o gradle-9.9.4-bin.zip "https://services.gradle.org/distributions/gradle-9.9.4-bin.zip"
     - if: ${{ steps.cache-gradle.outputs.cache-hit != 'true' }}
       name: Extract Gradle
-      run: 7z -ogradle x gradle-9.9.3-bin.zip
+      run: 7z -ogradle x gradle-9.9.4-bin.zip
     # We need to install the correct version of Android NDK manually
     - name: Try to get a cached copy of Android NDK
       id: cache-android-ndk
@@ -199,7 +199,7 @@ jobs:
       run: |
         cd android
         for attempt in 1 2 3; do
-          ../gradle/gradle-9.9.3/bin/gradle assembleRelease && break
+          ../gradle/gradle-9.9.4/bin/gradle assembleRelease && break
           if [ "$attempt" = 3 ]; then exit 1; fi
           sleep 90
         done

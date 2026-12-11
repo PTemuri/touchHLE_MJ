@@ -110,7 +110,9 @@ fun join(prefix: String, separator: String, branding: String): String {
 
 android {
     ndkVersion = "30.0.16248370"
-    compileSdk = 37
+    compileSdk {
+        version = release(37) { minorApiLevel = 2 }
+    }
     buildFeatures {
         buildConfig = true
         resValues = true
@@ -128,7 +130,7 @@ android {
         versionName = join(getTouchHLEVersionName(), " ", branding)
 
         minSdk = 21 // first version with AArch64
-        targetSdk = 36
+        targetSdk = 37
         externalNativeBuild {
             ndkBuild {
                 arguments("APP_PLATFORM=android-21")
