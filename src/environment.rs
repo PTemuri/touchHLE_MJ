@@ -983,6 +983,18 @@ impl Environment {
         Some(site)
     }
 
+    /// A random UUID, reproducible while input is recorded or replayed.
+    pub fn new_uuid(&self) -> uuid::Uuid {
+        let (Some(high), Some(low)) = (
+            self.clock.reproducible_random(),
+            self.clock.reproducible_random(),
+        ) else {
+            return uuid::Uuid::new_v4();
+        };
+        let bytes = ((u128::from(high) << 64) | u128::from(low)).to_be_bytes();
+        uuid::Builder::from_random_bytes(bytes).into_uuid()
+    }
+
     pub fn stack_for_longjmp(&self, mut lr: u32, fp: u32) -> Vec<u32> {
         let stack_range = self.threads[self.current_thread].stack.clone().unwrap();
         let mut frames = Vec::new();

@@ -55,9 +55,10 @@ pub const CLASSES: ClassExports = objc_classes! {
 }
 
 - (id)globallyUniqueString {
-    let uuid = uuid::Uuid::new_v4().hyphenated().to_string().to_uppercase();
-    let uptime = env.startup_time.elapsed().as_nanos();
-    let string = ns_string::from_rust_string(env, format!("{}-{}-{:016X}", uuid, std::process::id(), uptime));
+    let uuid = env.new_uuid().hyphenated().to_string().to_uppercase();
+    let uptime = env.clock.now_for_app().duration_since(env.startup_time).as_nanos();
+    let pid = crate::libc::unistd::getpid(env);
+    let string = ns_string::from_rust_string(env, format!("{}-{}-{:016X}", uuid, pid, uptime));
     autorelease(env, string)
 }
 

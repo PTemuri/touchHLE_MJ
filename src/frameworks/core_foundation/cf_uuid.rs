@@ -38,7 +38,7 @@ fn CFUUIDCreate(env: &mut Environment, allocator: CFAllocatorRef) -> CFUUIDRef {
     assert!(allocator == kCFAllocatorDefault || env.mem.read(allocator).is_system_default()); // unimplemented
 
     let host_obj = Box::new(CFUUIDHostObject {
-        uuid: Uuid::new_v4(),
+        uuid: env.new_uuid(),
     });
     let class = env.objc.get_known_class("_touchHLE_CFUUID", &mut env.mem);
     env.objc.alloc_object(class, host_obj, &mut env.mem)

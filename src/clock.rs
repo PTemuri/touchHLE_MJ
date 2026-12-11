@@ -12,6 +12,9 @@
 //! runs no faster than usual, but what the app sees no longer depends on how
 //! fast the host is. Together with replayed input, this makes a replay play
 //! the same round every time.
+//!
+//! The deterministic clock also supplies the random numbers touchHLE would
+//! otherwise take from the host, such as those in UUIDs.
 
 use std::cell::Cell;
 use std::time::{Duration, Instant, SystemTime};
@@ -33,6 +36,7 @@ struct Deterministic {
     start: Instant,
     start_since_epoch: Duration,
     elapsed: Cell<Duration>,
+    random_state: Cell<u64>,
     /// How far the host may be behind the clock, beyond [MAX_LATENESS]. It only
     /// grows, so that time lost to slow host work (loading, for example) is not
     /// made up afterwards by running faster than real time.
@@ -54,6 +58,7 @@ impl Clock {
                 start: Instant::now(),
                 start_since_epoch: since_epoch,
                 elapsed: Cell::new(Duration::ZERO),
+                random_state: Cell::new(since_epoch.as_nanos() as u64),
                 lag: Duration::ZERO,
             }),
         }
@@ -105,6 +110,19 @@ impl Clock {
         SystemTime::UNIX_EPOCH + self.since_epoch_for_app()
     }
 
+    /// With a deterministic clock, the next of a reproducible series of random
+    /// numbers. `None` with the real clock, where the host's should be used.
+    pub fn reproducible_random(&self) -> Option<u64> {
+        let clock = self.deterministic.as_ref()?;
+        // SplitMix64
+        let state = clock.random_state.get().wrapping_add(0x9e3779b97f4a7c15);
+        clock.random_state.set(state);
+        let mut z = state;
+        z = (z ^ (z >> 30)).wrapping_mul(0xbf58476d1ce4e5b9);
+        z = (z ^ (z >> 27)).wrapping_mul(0x94d049bb133111eb);
+        Some(z ^ (z >> 31))
+    }
+
     /// Block the host until `until`, a time from [Clock::now]. A deterministic
     /// clock is first moved forward to `until`.
     pub fn wait_until(&mut self, until: Instant) {
@@ -152,5 +170,11 @@ mod tests {
         assert!(after_wait - start < Duration::from_millis(21));
         clock.wait_until(start);
         assert_eq!(clock.now(), after_wait, "the clock never goes back");
+
+        let first = clock.reproducible_random().unwrap();
+        assert_ne!(first, clock.reproducible_random().unwrap());
+        let again = Clock::deterministic(Duration::from_secs(1_000_000));
+        assert_eq!(again.reproducible_random(), Some(first));
+        assert_eq!(Clock::real().reproducible_random(), None);
     }
 }
