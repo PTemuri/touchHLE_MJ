@@ -20,6 +20,21 @@ use super::GLESContext;
 use crate::window::{GLContext, GLVersion, Window};
 use std::ffi::CStr;
 use std::marker::PhantomData;
+use std::sync::atomic::{AtomicBool, Ordering};
+
+/// The function pointers are process-wide, and on Android, where contexts come
+/// from EGL, they do not depend on the context, so they are loaded only once.
+/// Elsewhere a context could come from WGL or GLX, so they are loaded again
+/// whenever a context is made current.
+const LOAD_ONCE: bool = cfg!(target_os = "android");
+static FUNCTIONS_LOADED: AtomicBool = AtomicBool::new(false);
+
+fn load_functions(loader: impl FnMut(&'static str) -> *const std::ffi::c_void) {
+    if !(LOAD_ONCE && FUNCTIONS_LOADED.load(Ordering::Relaxed)) {
+        gles11::load_with(loader);
+        FUNCTIONS_LOADED.store(true, Ordering::Relaxed);
+    }
+}
 
 pub struct GLES1NativeContext {
     gl_ctx: GLContext,
@@ -50,7 +65,7 @@ impl GLESContext for GLES1NativeContext {
         unsafe {
             window.make_gl_context_current(&self.gl_ctx);
         }
-        gles11::load_with(|s| window.gl_get_proc_address(s));
+        load_functions(|s| window.gl_get_proc_address(s));
         self.is_loaded = true;
         Box::new(GLES1Native {
             _gl_lifetime: PhantomData,
@@ -69,7 +84,7 @@ impl GLESContext for GLES1NativeContext {
         }
 
         make_current_fn(&self.gl_ctx);
-        gles11::load_with(loader_fn);
+        load_functions(loader_fn);
         self.is_loaded = true;
         Box::new(GLES1Native {
             _gl_lifetime: PhantomData,
