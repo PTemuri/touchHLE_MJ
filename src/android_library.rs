@@ -9,9 +9,10 @@
 //! nothing reachable from here may log or use [crate::paths].
 
 use crate::bundle::{Bundle, BundleSummary};
+use crate::frameworks::game_kit::score_service::{Client, Forgotten};
 use crate::fs::BundleData;
 use jni_sys::{jbyte, jbyteArray, jclass, jsize, JNIEnv};
-use std::path::Path;
+use std::path::{Path, PathBuf};
 
 fn single_line(text: &str) -> String {
     text.replace(['\n', '\r'], " ")
@@ -50,6 +51,67 @@ fn summary_reply(path: &[u8]) -> Vec<u8> {
     }
 }
 
+/// The reply is `OK` and then `FORGOTTEN`, `UNKNOWN` (the server no longer
+/// knew this install) or `NOT_REGISTERED`, each on a line; or `ERROR` and a
+/// message.
+fn forget_reply(server: &[u8], directory: &[u8]) -> Vec<u8> {
+    let outcome = std::panic::catch_unwind(|| {
+        let server = std::str::from_utf8(server).map_err(|e| e.to_string())?;
+        let directory = std::str::from_utf8(directory).map_err(|e| e.to_string())?;
+        Client::new(server, "", "", "", PathBuf::from(directory))?.forget()
+    })
+    .unwrap_or_else(|_| Err("touchHLE could not send the request".to_string()));
+    match outcome {
+        Ok(Forgotten::Deleted) => b"OK\nFORGOTTEN".to_vec(),
+        Ok(Forgotten::AlreadyUnknown) => b"OK\nUNKNOWN".to_vec(),
+        Ok(Forgotten::NotRegistered) => b"OK\nNOT_REGISTERED".to_vec(),
+        Err(message) => format!("ERROR\n{}", single_line(&message)).into_bytes(),
+    }
+}
+
+unsafe fn read_byte_array(env: *mut JNIEnv, array: jbyteArray) -> Vec<u8> {
+    let functions = (**env).v1_1;
+    let len = (functions.GetArrayLength)(env, array);
+    let mut bytes = vec![0u8; len as usize];
+    (functions.GetByteArrayRegion)(env, array, 0, len, bytes.as_mut_ptr() as *mut jbyte);
+    bytes
+}
+
+unsafe fn new_byte_array(env: *mut JNIEnv, bytes: &[u8]) -> jbyteArray {
+    let functions = (**env).v1_1;
+    let array = (functions.NewByteArray)(env, bytes.len() as jsize);
+    if !array.is_null() {
+        (functions.SetByteArrayRegion)(
+            env,
+            array,
+            0,
+            bytes.len() as jsize,
+            bytes.as_ptr() as *const jbyte,
+        );
+    }
+    array
+}
+
+/// `static native byte[] nativeForget(byte[] server, byte[] directory)` of
+/// `org.touchhle.android.ScoreServer`: ask the score server to forget this
+/// install. `directory` is where `touchHLE_scores.json` is kept. Blocks until
+/// the server replies.
+///
+/// # Safety
+///
+/// To be called by the Java virtual machine only.
+#[no_mangle]
+pub unsafe extern "system" fn Java_org_touchhle_android_ScoreServer_nativeForget(
+    env: *mut JNIEnv,
+    _class: jclass,
+    server: jbyteArray,
+    directory: jbyteArray,
+) -> jbyteArray {
+    let server = read_byte_array(env, server);
+    let directory = read_byte_array(env, directory);
+    new_byte_array(env, &forget_reply(&server, &directory))
+}
+
 /// `static native byte[] nativeSummary(byte[] path)` of
 /// `org.touchhle.android.AppBundle`.
 ///
@@ -62,28 +124,6 @@ pub unsafe extern "system" fn Java_org_touchhle_android_AppBundle_nativeSummary(
     _class: jclass,
     path: jbyteArray,
 ) -> jbyteArray {
-    let functions = (**env).v1_1;
-    let path_len = (functions.GetArrayLength)(env, path);
-    let mut path_bytes = vec![0u8; path_len as usize];
-    (functions.GetByteArrayRegion)(
-        env,
-        path,
-        0,
-        path_len,
-        path_bytes.as_mut_ptr() as *mut jbyte,
-    );
-
-    let reply = summary_reply(&path_bytes);
-
-    let reply_array = (functions.NewByteArray)(env, reply.len() as jsize);
-    if !reply_array.is_null() {
-        (functions.SetByteArrayRegion)(
-            env,
-            reply_array,
-            0,
-            reply.len() as jsize,
-            reply.as_ptr() as *const jbyte,
-        );
-    }
-    reply_array
+    let path = read_byte_array(env, path);
+    new_byte_array(env, &summary_reply(&path))
 }

@@ -543,12 +543,13 @@ fn json_exchange(
     }
 }
 
-fn signed_exchange(
-    server: &Server,
+type SignatureHeaders = [(&'static str, String); 2];
+
+/// The body and headers of a request signed by `identity`.
+fn signed_request(
     identity: &Identity,
-    path: &str,
     mut body: Vec<(&str, Json)>,
-) -> Result<Json, String> {
+) -> Result<(Vec<u8>, SignatureHeaders), String> {
     body.push(("sent", number(now())));
     let body = object(&body).encode().into_bytes();
     let key = unhex(&identity.key).ok_or("the stored key for the score server is damaged")?;
@@ -556,6 +557,16 @@ fn signed_exchange(
         ("X-Player", identity.player_id.clone()),
         ("X-Signature", hex(&hmac_sha256(&key, &body))),
     ];
+    Ok((body, headers))
+}
+
+fn signed_exchange(
+    server: &Server,
+    identity: &Identity,
+    path: &str,
+    body: Vec<(&str, Json)>,
+) -> Result<Json, String> {
+    let (body, headers) = signed_request(identity, body)?;
     json_exchange(server, "POST", path, &headers, &body)
 }
 
@@ -584,6 +595,18 @@ fn parse_identity(identity: &Json) -> Option<Identity> {
         key: identity.string("key")?.to_string(),
         name: identity.string("name")?.to_string(),
     })
+}
+
+#[cfg_attr(not(target_os = "android"), allow(dead_code))]
+#[derive(Debug, PartialEq)]
+pub enum Forgotten {
+    /// This install had no identity on the server, so there was nothing to
+    /// delete.
+    NotRegistered,
+    Deleted,
+    /// The server no longer knew the identity, for example because its
+    /// operator had already deleted it.
+    AlreadyUnknown,
 }
 
 pub struct Client {
@@ -645,10 +668,13 @@ impl Client {
             .collect()
     }
 
-    /// Remember the identity a [Reply::Registered] carried, or a new name.
-    pub fn set_identity(&mut self, identity: Identity) {
-        let mut identities = self.stored_identities();
-        identities.insert(self.server_url.clone(), identity.clone());
+    fn store_identities(&self, identities: HashMap<String, Identity>) -> std::io::Result<()> {
+        if identities.is_empty() {
+            return match std::fs::remove_file(&self.identity_path) {
+                Err(e) if e.kind() != std::io::ErrorKind::NotFound => Err(e),
+                _ => Ok(()),
+            };
+        }
         let stored = Json::Object(
             identities
                 .into_iter()
@@ -662,7 +688,14 @@ impl Client {
                 })
                 .collect(),
         );
-        if let Err(e) = std::fs::write(&self.identity_path, stored.encode()) {
+        std::fs::write(&self.identity_path, stored.encode())
+    }
+
+    /// Remember the identity a [Reply::Registered] carried, or a new name.
+    pub fn set_identity(&mut self, identity: Identity) {
+        let mut identities = self.stored_identities();
+        identities.insert(self.server_url.clone(), identity.clone());
+        if let Err(e) = self.store_identities(identities) {
             log!(
                 "Warning: could not save {}: {}",
                 self.identity_path.display(),
@@ -670,6 +703,41 @@ impl Client {
             );
         }
         self.identity = Some(identity);
+    }
+
+    /// Ask the server to delete this install's player and scores, and then
+    /// drop the identity it gave. The identity is also dropped when the server
+    /// no longer knows it. This blocks until the server replies.
+    #[cfg_attr(not(target_os = "android"), allow(dead_code))]
+    pub fn forget(&mut self) -> Result<Forgotten, String> {
+        let Some(identity) = self.identity.clone() else {
+            return Ok(Forgotten::NotRegistered);
+        };
+        let server = parse_server(&self.server_url)?;
+        let (body, headers) = signed_request(&identity, Vec::new())?;
+        let (status, reply) = exchange(&server, "POST", "/v1/players/forget", &headers, &body)?;
+        let reply = std::str::from_utf8(&reply).ok().and_then(Json::parse);
+        let error = reply.as_ref().and_then(|reply| reply.string("error"));
+        let outcome = match (status, error) {
+            (200, _) => Forgotten::Deleted,
+            (401, Some("unknown player")) => Forgotten::AlreadyUnknown,
+            (_, error) => {
+                return Err(format!(
+                    "the score server refused the request ({status}): {}",
+                    error.unwrap_or("no reason given")
+                ))
+            }
+        };
+        let mut identities = self.stored_identities();
+        identities.remove(&self.server_url);
+        self.store_identities(identities).map_err(|e| {
+            format!(
+                "the server forgot this install, but {} could not be updated: {e}",
+                IDENTITY_FILE
+            )
+        })?;
+        self.identity = None;
+        Ok(outcome)
     }
 
     /// Start a request. Its reply comes from [Client::poll] with the ticket
@@ -804,6 +872,101 @@ fn perform(
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    /// Answer one HTTP request with `status` and `body`, and return the
+    /// request.
+    fn serve_once(status: &str, body: &'static str) -> (String, std::thread::JoinHandle<String>) {
+        let listener = std::net::TcpListener::bind("127.0.0.1:0").unwrap();
+        let address = format!("http://{}", listener.local_addr().unwrap());
+        let status = status.to_string();
+        let handle = std::thread::spawn(move || {
+            let (mut stream, _) = listener.accept().unwrap();
+            let mut request = Vec::new();
+            let mut buffer = [0u8; 4096];
+            loop {
+                let read = stream.read(&mut buffer).unwrap();
+                request.extend_from_slice(&buffer[..read]);
+                let text = String::from_utf8_lossy(&request);
+                if let Some((head, body)) = text.split_once("\r\n\r\n") {
+                    let length: usize = head
+                        .lines()
+                        .find_map(|line| line.strip_prefix("Content-Length: "))
+                        .map_or(0, |length| length.parse().unwrap());
+                    if body.len() >= length {
+                        break;
+                    }
+                }
+            }
+            write!(
+                stream,
+                "HTTP/1.1 {status}\r\nContent-Length: {}\r\n\r\n{body}",
+                body.len()
+            )
+            .unwrap();
+            String::from_utf8(request).unwrap()
+        });
+        (address, handle)
+    }
+
+    fn client_with_identities(directory: &std::path::Path, servers: &[&str]) -> Vec<Client> {
+        std::fs::create_dir_all(directory).unwrap();
+        let clients: Vec<Client> = servers
+            .iter()
+            .map(|server| Client::new(server, "Ann", "g", "1", directory.to_path_buf()).unwrap())
+            .collect();
+        for (index, mut client) in clients.into_iter().enumerate() {
+            client.set_identity(Identity {
+                player_id: format!("p{index}"),
+                key: "00".repeat(32),
+                name: "Ann".to_string(),
+            });
+        }
+        servers
+            .iter()
+            .map(|server| Client::new(server, "Ann", "g", "1", directory.to_path_buf()).unwrap())
+            .collect()
+    }
+
+    #[test]
+    fn test_forget() {
+        let directory =
+            std::env::temp_dir().join(format!("touchHLE-test-forget-{}", std::process::id()));
+        let identity_file = directory.join(IDENTITY_FILE);
+
+        let (deleting, request) = serve_once("200 OK", r#"{"forgotten": true}"#);
+        let (refusing, refused) = serve_once(
+            "409 Conflict",
+            r#"{"error": "this request was already received"}"#,
+        );
+        let mut clients = client_with_identities(&directory, &[&deleting, &refusing]);
+
+        assert_eq!(clients[0].forget(), Ok(Forgotten::Deleted));
+        let request = request.join().unwrap();
+        assert!(request.starts_with("POST /v1/players/forget HTTP/1.1\r\n"));
+        assert!(request.contains("\r\nX-Player: p0\r\n"));
+        assert!(clients[0].identity().is_none());
+        assert_eq!(clients[0].forget(), Ok(Forgotten::NotRegistered));
+
+        assert!(clients[1].forget().unwrap_err().contains("409"));
+        refused.join().unwrap();
+        assert!(clients[1].identity().is_some());
+        let stored = std::fs::read_to_string(&identity_file).unwrap();
+        assert!(stored.contains(&refusing) && !stored.contains(&deleting));
+
+        let (unknown, request) = serve_once("401 Unauthorized", r#"{"error": "unknown player"}"#);
+        let mut client = client_with_identities(&directory, &[&unknown]).remove(0);
+        let mut identities = client.stored_identities();
+        identities.retain(|server, _| server == &unknown);
+        client.store_identities(identities).unwrap();
+        assert_eq!(client.forget(), Ok(Forgotten::AlreadyUnknown));
+        request.join().unwrap();
+        assert!(
+            !identity_file.exists(),
+            "the file goes with its last identity"
+        );
+
+        std::fs::remove_dir_all(&directory).unwrap();
+    }
 
     #[test]
     fn test_hmac_sha256() {

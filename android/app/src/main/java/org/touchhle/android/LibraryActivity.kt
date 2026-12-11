@@ -387,7 +387,15 @@ class LibraryActivity : Activity() {
             .setView(ScrollView(this).apply { addView(content) })
             .setPositiveButton("Save", null)
             .setNegativeButton("Cancel", null)
+            .setNeutralButton("Forget me…", null)
             .show()
+        dialog.getButton(AlertDialog.BUTTON_NEUTRAL).apply {
+            isEnabled = library.scoreServer.isNotEmpty()
+            setOnClickListener {
+                dialog.dismiss()
+                confirmForget()
+            }
+        }
         dialog.getButton(AlertDialog.BUTTON_POSITIVE).setOnClickListener {
             val address = server.text.toString().trim().trimEnd('/')
             val hasScheme = address.startsWith("http://") || address.startsWith("https://")
@@ -399,6 +407,51 @@ class LibraryActivity : Activity() {
                 dialog.dismiss()
             }
         }
+    }
+
+    private fun confirmForget() {
+        val server = library.scoreServer
+        AlertDialog.Builder(this)
+            .setTitle("Forget me on this server?")
+            .setMessage(
+                "touchHLE will ask $server to delete your player and every score this copy of " +
+                    "touchHLE has posted there. This cannot be undone.\n\nThe next game you start " +
+                    "while this address is set makes you a new player on the server. Clear the " +
+                    "address in “Online” to stop that."
+            )
+            .setPositiveButton("Forget me") { _, _ -> forget() }
+            .setNegativeButton("Cancel", null)
+            .show()
+    }
+
+    private fun forget() {
+        val progress = AlertDialog.Builder(this)
+            .setMessage("Asking the score server…")
+            .setCancelable(false)
+            .show()
+        Thread {
+            val (title, message) = try {
+                when (library.forgetScoreServer()) {
+                    Forgotten.DELETED -> "Forgotten" to "The server has deleted your player and scores."
+                    Forgotten.UNKNOWN -> "Forgotten" to
+                        "The server no longer knew this copy of touchHLE, so it had nothing left to delete."
+                    Forgotten.NOT_REGISTERED -> "Nothing to forget" to
+                        "This copy of touchHLE has no player on that server, so there was nothing to delete."
+                }
+            } catch (e: ScoreServerException) {
+                "Not forgotten" to "${e.message?.replaceFirstChar { it.uppercase() }}.\n\nNothing was deleted. Try again later."
+            }
+            runOnUiThread {
+                if (!isFinishing && !isDestroyed) {
+                    progress.dismiss()
+                    AlertDialog.Builder(this)
+                        .setTitle(title)
+                        .setMessage(message)
+                        .setPositiveButton("OK", null)
+                        .show()
+                }
+            }
+        }.start()
     }
 
     private fun showRename(game: Game) {

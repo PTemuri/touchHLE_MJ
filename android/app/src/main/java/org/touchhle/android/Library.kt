@@ -100,6 +100,9 @@ class Library(private val context: Context) {
         get() = preferences.getString("player_name", "") ?: ""
         set(value) = preferences.edit().putString("player_name", value.trim()).apply()
 
+    /** Asks the score server to delete this install's player. Blocks. */
+    fun forgetScoreServer(): Forgotten = ScoreServer.forget(scoreServer, base)
+
     private fun onlineOptions(): String {
         val server = scoreServer
         if (server.isEmpty()) {
