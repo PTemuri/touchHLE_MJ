@@ -61,7 +61,8 @@
         android:hardwareAccelerated="true"
         android:icon="${icon}"
         android:label="@string/app_name"
-        android:theme="@android:style/Theme.NoTitleBar.Fullscreen">
+        android:theme="@android:style/Theme.NoTitleBar.Fullscreen"
+        android:usesCleartextTraffic="true">
 
         <!-- Lets simpleperf profile release builds over adb; see dev-docs/performance.md. -->
         <profileable android:shell="true" />
@@ -105,6 +106,39 @@
                 <data android:mimeType="application/x-ios-app" />
             </intent-filter>
         </activity>
+
+        <activity
+            android:name="org.touchhle.android.ScoresWidgetConfigureActivity"
+            android:exported="true"
+            android:label="High scores widget"
+            android:theme="@style/LibraryTheme">
+            <intent-filter>
+                <action android:name="android.appwidget.action.APPWIDGET_CONFIGURE" />
+            </intent-filter>
+        </activity>
+
+        <receiver
+            android:name="org.touchhle.android.ScoresWidget"
+            android:exported="true"
+            android:label="High scores">
+            <intent-filter>
+                <action android:name="android.appwidget.action.APPWIDGET_UPDATE" />
+            </intent-filter>
+            <meta-data
+                android:name="android.appwidget.provider"
+                android:resource="@xml/scores_widget" />
+        </receiver>
+
+        <service
+            android:name="org.touchhle.android.ScoresWidgetService"
+            android:exported="false"
+            android:permission="android.permission.BIND_REMOTEVIEWS" />
+
+        <activity
+            android:name="org.touchhle.android.ScoresActivity"
+            android:exported="false"
+            android:label="High scores"
+            android:theme="@style/LibraryTheme" />
 
         <activity
             android:name="org.touchhle.android.LicencesActivity"

@@ -94,6 +94,15 @@ class LibraryActivity : Activity() {
         }
         buttons.addView(
             Button(this).apply {
+                text = "Scores"
+                setOnClickListener { startActivity(Intent(this@LibraryActivity, ScoresActivity::class.java)) }
+            },
+            LinearLayout.LayoutParams(
+                ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT
+            ).apply { marginEnd = dp(8) }
+        )
+        buttons.addView(
+            Button(this).apply {
                 text = "Online"
                 setOnClickListener { showOnline() }
             },
@@ -367,6 +376,24 @@ class LibraryActivity : Activity() {
             ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT
         ).apply { topMargin = dp(12) })
 
+        content.addView(caption("Score server for this build"))
+        val scoreServer = EditText(this).apply {
+            setText(options.scoreServer)
+            hint = "The one in Online"
+            inputType = InputType.TYPE_CLASS_TEXT or InputType.TYPE_TEXT_VARIATION_URI
+            setSingleLine(true)
+        }
+        content.addView(scoreServer)
+
+        content.addView(caption("Player name for this build"))
+        val playerName = EditText(this).apply {
+            setText(options.playerName)
+            hint = "The one in Online"
+            inputType = InputType.TYPE_CLASS_TEXT or InputType.TYPE_TEXT_FLAG_NO_SUGGESTIONS
+            setSingleLine(true)
+        }
+        content.addView(playerName)
+
         content.addView(caption("Other touchHLE options"))
         val other = EditText(this).apply {
             setText(options.other)
@@ -398,8 +425,11 @@ class LibraryActivity : Activity() {
                         GameOptions.SCALES[scale.selectedItemPosition].first,
                         network.isChecked,
                         other.text.toString(),
+                        scoreServer.text.toString(),
+                        playerName.text.toString(),
                     ).text()
                 )
+                ScoresWidget.refreshAll(this)
                 dialog.dismiss()
             }
         }
@@ -453,6 +483,7 @@ class LibraryActivity : Activity() {
             } else {
                 library.scoreServer = address
                 library.playerName = name.text.toString()
+                ScoresWidget.refreshAll(this)
                 dialog.dismiss()
             }
         }

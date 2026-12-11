@@ -13,3 +13,10 @@
 #
 # Text on a line following a hash sign (#) is treated as a comment and ignored.
 # Empty lines are also ignored.
+#
+# A line whose identifier is * applies to every app, before the app's own line,
+# so an app's own line can change what it sets. For example, to use one score
+# server for every game, and another name for one of them:
+#
+# *: --score-server=http://192.168.1.20:8787 --player-name=Ann
+# com.getsetgames.megajump: --player-name=Ann2

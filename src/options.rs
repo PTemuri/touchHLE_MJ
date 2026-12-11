@@ -337,8 +337,12 @@ impl Options {
 /// Returns [Ok] if there is no error when reading the file, otherwise [Err].
 /// The [Ok] value is a [Some] with the options if they could be found, or
 /// [None] if no options were found for this app.
+/// The options a file gives an app: those on a line for every app (`*`)
+/// followed by those on the app's own line, so that the app's own win.
 pub fn get_options_from_file<F: Read>(file: F, app_id: &str) -> Result<Option<String>, String> {
     let file = BufReader::new(file);
+    let mut for_every_app = Vec::new();
+    let mut for_this_app = None;
     for (line_no, line) in BufRead::lines(file).enumerate() {
         // Line numbering usually starts from 1
         let line_no = line_no + 1;
@@ -360,19 +364,43 @@ pub fn get_options_from_file<F: Read>(file: F, app_id: &str) -> Result<Option<St
 
         let (line_app_id, line_options) = line.split_once(':').ok_or_else(|| format!("Line {line_no} is not a comment and is missing a colon (:) to separate the app ID from the options"))?;
         let line_app_id = line_app_id.trim();
-
-        if line_app_id != app_id {
-            continue;
-        }
-
         let line_options = line_options.trim();
-        if line_options.is_empty() {
-            return Ok(None);
-        } else {
-            return Ok(Some(line_options.to_string()));
+
+        if line_app_id == "*" {
+            if !line_options.is_empty() {
+                for_every_app.push(line_options.to_string());
+            }
+        } else if line_app_id == app_id && for_this_app.is_none() {
+            for_this_app = Some(line_options.to_string());
         }
     }
-    Ok(None)
+    let options: Vec<String> = for_every_app
+        .into_iter()
+        .chain(for_this_app.filter(|options| !options.is_empty()))
+        .collect();
+    Ok((!options.is_empty()).then(|| options.join(" ")))
+}
+
+#[cfg(test)]
+#[test]
+fn test_get_options_from_file() {
+    let file = "# comment\n*: --score-server=http://a --player-name=Ann\ncom.example: --player-name=Bo\nother: --fullscreen\n";
+    assert_eq!(
+        get_options_from_file(file.as_bytes(), "com.example")
+            .unwrap()
+            .as_deref(),
+        Some("--score-server=http://a --player-name=Ann --player-name=Bo")
+    );
+    assert_eq!(
+        get_options_from_file(file.as_bytes(), "com.unlisted")
+            .unwrap()
+            .as_deref(),
+        Some("--score-server=http://a --player-name=Ann")
+    );
+    assert_eq!(
+        get_options_from_file("other: --fullscreen\n".as_bytes(), "com.example").unwrap(),
+        None
+    );
 }
 
 #[derive(Default, Clone)]

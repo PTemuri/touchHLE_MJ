@@ -112,8 +112,7 @@ class Library(private val context: Context) {
         if (name.isEmpty()) {
             return "--score-server=$server"
         }
-        val encodedName = java.net.URLEncoder.encode(name, "UTF-8").replace("+", "%20")
-        return "--score-server=$server --player-name=$encodedName"
+        return "--score-server=$server --player-name=${GameOptions.encodeName(name)}"
     }
 
     fun setOptions(key: String, options: String) {

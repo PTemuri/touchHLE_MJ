@@ -11,6 +11,8 @@ class GameOptions(
     var scale: Int = 1,
     var networkAccess: Boolean = false,
     var other: String = "",
+    var scoreServer: String = "",
+    var playerName: String = "",
 ) {
     fun text(): String {
         val options = ArrayList<String>()
@@ -26,12 +28,24 @@ class GameOptions(
         if (networkAccess) {
             options.add(NETWORK_ACCESS)
         }
+        if (scoreServer.isNotBlank()) {
+            options.add(SCORE_SERVER + scoreServer.trim())
+        }
+        if (playerName.isNotBlank()) {
+            options.add(PLAYER_NAME + encodeName(playerName.trim()))
+        }
         options.addAll(other.trim().split(Regex("\\s+")).filter { it.isNotEmpty() })
         return options.joinToString(" ")
     }
 
     companion object {
         const val NETWORK_ACCESS = "--allow-network-access"
+        const val SCORE_SERVER = "--score-server="
+        const val PLAYER_NAME = "--player-name="
+
+        /** Player names may contain spaces, so they are percent-encoded. */
+        fun encodeName(name: String): String =
+            java.net.URLEncoder.encode(name, "UTF-8").replace("+", "%20")
         val DEVICES = listOf(
             "" to "Chosen for the game",
             "--device=iPhone" to "iPhone",
@@ -63,6 +77,9 @@ class GameOptions(
                     option.startsWith("--scale-hack=") && SCALES.any { it.first == scale } ->
                         options.scale = scale!!
                     option == NETWORK_ACCESS -> options.networkAccess = true
+                    option.startsWith(SCORE_SERVER) -> options.scoreServer = option.removePrefix(SCORE_SERVER)
+                    option.startsWith(PLAYER_NAME) ->
+                        options.playerName = java.net.URLDecoder.decode(option.removePrefix(PLAYER_NAME), "UTF-8")
                     else -> other.add(option)
                 }
             }
