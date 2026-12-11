@@ -70,6 +70,12 @@
         <meta-data android:name="SDL_ENV.SDL_ACCELEROMETER_AS_JOYSTICK" android:value="0"/>
          -->
 
+        <!-- SDL reads this application's meta-data through Java on every
+        environment lookup until it finds some. touchHLE calls SDL on the guest
+        threads' own stacks, where calling Java fails, so there must be meta-data
+        for SDL's first lookup at start-up to find. -->
+        <meta-data android:name="org.touchhle.android.sdl_environment" android:value="none" />
+
         <activity
             android:name="org.touchhle.android.LibraryActivity"
             android:configChanges="orientation|uiMode|screenLayout|screenSize|smallestScreenSize|keyboard|keyboardHidden|navigation"
