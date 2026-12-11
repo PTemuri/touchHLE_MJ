@@ -36,7 +36,7 @@ Remaining problems:
 * 16.0.2: after a crash that interrupted the end of a round, the next three launches crashed at the same point with a message sent to a freed object. It stopped once a round completed, and has not happened again in seventeen rounds, including on a fresh save.
 * 17.0.4, 20.0.0: built with ARC. They stop at the first call to `objc_release`.
 * 21.0.4: stops at the first call to `dispatch_once`.
-* 17.0.4 and later need the blocks runtime, Grand Central Dispatch and the ARC runtime functions, none of which exist in touchHLE.
+* 17.0.4 and later need the ARC runtime functions and more of Grand Central Dispatch than exists in touchHLE. The blocks runtime and `dispatch_async` to the main queue were added for the leaderboards; `dispatch_once`, other queues and the `objc_retain` family are still missing.
 
 ## Behaviour
 
