@@ -10,7 +10,9 @@ The Android app opens on a library of the games you have added. This page descri
 
 **Play.** Tap a game. Each build of a game is a separate entry, with its version under its name and the time it was last played.
 
-**High scores.** "Scores" shows the leaderboards of every build in the library from its score server, best of all time or of this week, without starting a game. Your own scores are highlighted. It is drawn over a background of its own, with no game's pictures.
+**High scores.** "Scores" shows the leaderboards of every build in the library from its score server, best of all time or of this week, and your achievements in each, without starting a game. Your own scores are highlighted. It is drawn over a background of its own, with no game's pictures.
+
+**Sharing.** When a game shares a score to Twitter or Facebook, by email or with iOS's share sheet, the text and link go to Android's share sheet, where you choose an app or close it. touchHLE posts and sends nothing itself.
 
 **Links.** When a game opens a link or a web page, the page opens in the device's browser and the game waits, with its sound paused. Coming back to touchHLE resumes it where it was. The same happens when touchHLE goes to the background for any other reason, such as the Home button.
 

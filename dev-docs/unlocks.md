@@ -27,6 +27,8 @@ How long it takes: a character at 1,500 Mega Points is about 15,000 coins, which
 
 ## What it would take to reach the rest
 
+None of this is done: each changes the game's economy, and waits for the user's decision. Since December 2026 purchases fail as on a device that cannot reach the App Store, and the offer wall says that its service has closed, so nothing is left hanging.
+
 * **App Store purchases (2.0.2's characters, Mega Point packs in every version).** touchHLE could answer StoreKit purchases with a successful transaction instead of a failure, behind an option, as a test store would. That gives everything for free and is a change to the game's economy, so it is the user's decision.
 * **Hidden characters and worlds (17.0.4 to 21.0.4).** They are in the bundled catalog with `"visible": "0"`, and the live store showed them in season. touchHLE could set them visible when the catalog is loaded. 17.0.4 and later check the catalog against a SHA-1 checksum over a salt from the game, so a changed catalog file would need a new checksum; changing the parsed catalog in memory avoids that. Their pictures are in the bundle (21.0.4 keeps them under `dlc/payloads`), so they should display, but that was not tried.
 * **Offer walls and advertising rewards.** Nothing to call: the networks are gone. touchHLE could grant a fixed reward when the button is pressed, which again is an economy change.

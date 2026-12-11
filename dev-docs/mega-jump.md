@@ -32,21 +32,30 @@ What "Playable" covers:
 * 20.0.0: main menu, the how-to-play screen, a full round and the score screen.
 * 21.0.4: main menu, the how-to-play screen, a full round and the score screen.
 
-Remaining problems:
+Also checked in December 2026 (stage 11): the store's purchase, "Not Enough MP!" and "FREE MP!" paths in 2.0.2, 2.0.7, 12.0.0 and 16.0.3; 12.0.0's Mega Code pages; 16.0.3's news; Twitter, Facebook and email on 16.0.3's Game Over screen and SHARE on the score screens of 20.0.0 and 21.0.4; the OpenFeint and Game Center buttons with and without a score server, and 16.0.3's achievements screen; "Use as remote"; 12.0.0's music and sound toggles, which keep their setting across a restart; leaderboards in 2.0 and 16.0.2, which post their scores to a score server.
 
-* 16.0.x: "Use as remote" and "Use as display" search for another device forever, because there are no Game Kit sessions.
-* Web pages stay blank: the "get set" page of 2.0.x and the offers page behind "FREE MP!" show their bars and an empty page, as they would on a device with no connection. "Done" leaves them.
-* The Facebook, Twitter, YouTube and "more games" buttons open in-game web pages, which touchHLE cannot show. It opens the page in the device's browser instead, and the game waits behind it, paused, until touchHLE comes back; its own web page screen is then blank, and "Done" leaves it. The pages are those of 2012 and may no longer exist.
-* Sound is a little rough. Sound and tilt control were checked by a person on 11 December 2026 and both work.
-* 16.0.2: after a crash that interrupted the end of a round, the next three launches crashed at the same point with a message sent to a freed object. It stopped once a round completed, and has not happened again in seventeen rounds, including on a fresh save.
+Left out on purpose, or remaining:
+
+* Anything that would change the game's economy waits for the user's decision: purchases succeeding, rewards for offers, showing the characters and worlds the catalog hides, or granting Mega Points. Purchases fail as on a device that cannot reach the App Store, each build in its own way: 16.0.3 says "Product is unavailable, please verify your internet connection", 2.0.2 and 2.0.7 leave the item locked without a message. [unlocks.md](unlocks.md) says what each would take.
+* "FREE MP!" opens the game's offers page, and a message says that Tapjoy's service has closed. Its "Done" leaves the page.
+* The game's own server (`megajump.net`) is not contacted, nor anything in its place. The news says "Connect to the internet to get the latest news", and the Mega Code pages answer with the game's own "Connection Error". A friend's code cannot be typed: the game puts a text field inside its alert, which the system dialog does not show, and the code could not be checked anyway.
+* Facebook on the Game Over screen of 16.0.3 and 17.0.4 does nothing. The game posts to Facebook only after signing in through its own copy of Facebook's old SDK, whose sign-in page cannot hand the result back to the app; that SDK is faked. Twitter, email and SHARE hand their text to Android's share sheet instead (see Behaviour).
+* OpenFeint's challenges, friends, chat, invitations and forums, and "Use as remote", "Use as display" and multiplayer, which need device-to-device connections, show a message saying they are not available; the game's "Cancel" or "OK" then leaves them.
+* Links and web pages open in the device's browser, or in the app Android chooses for them (12.0.0's Facebook button opened the Facebook app on the test phone); the game waits, paused, until touchHLE comes back, and its own page then says "The page has opened in the browser." The pages are those of 2012 and may no longer exist.
+* Sound: nothing found that touchHLE does wrong. touchHLE decodes the game's AAC effects to within 63–74 dB of Apple's own decoder (`afconvert`), mixes at the phone's 48 kHz with OpenAL Soft's spline resampler in 20 ms periods, and Android's audio log shows no underruns during a round. The game's own samples are the likely cause: the effects are stereo AAC at 64 to 89 kbit/s, the music AAC at 64 and 80 kbit/s, and some loops and voices are 8-bit or 11 to 22 kHz AIFF ("get set, go!" is 8-bit at 11 kHz). What to listen for: clicks, gaps or stutter would be touchHLE's; a dull, swishy or hissy sound is in the files. 16.x also asks for `sfx-bootjump.aac`, which the app does not contain, so that sound is silent on an iPhone too.
+* 16.0.2's end-of-round crash was not seen again: twenty rounds in all, the last three in a row under `--zombie-objects` on the same save. It is closed as not reproduced.
 * 17.0.4: the weekly rank on the Game Over screen invites the player to log in to Game Center. Nothing happens when it is left alone.
-* 20.0.0 and 21.0.4: the game's own font (`BanzaiBros.otf`) is not loaded, so its labels use the system font. Shapes drawn with Core Graphics paths and strokes are missing: those functions draw nothing yet.
+* 20.0.0 and 21.0.4: the large score on the score screen shows thin dark lines through the curves of some digits. It was faintly there before the game's own font was used; the glyphs themselves rasterize cleanly, and the cause has not been found.
+* 20.0.0 and 21.0.4 as an iPad: see Behaviour.
+* Only a person can check: scores from two devices showing up on each other's leaderboards, and the sound by ear.
 
 ## Behaviour
 
 * The game runs as if the device were offline. HTTP requests fail with an error and socket connections stay pending, so no network traffic leaves the device. The one exception is the score server of [online.md](online.md), if you set one.
-* OpenFeint, Facebook, Tapjoy, ShareKit, PlayHaven, Flurry, Crittercism and Vungle are replaced by fake classes, and `NSClassFromString` reports Google's AdMob classes as absent. Achievements, sharing and promotional screens do nothing. Leaderboards do nothing either unless a score server is set.
-* 16.0.2 takes its list of worlds, stages and characters from the catalog of OpenFeint's store add-on (`OFXStore`). That add-on is real code in the app and is started when the game initialises OpenFeint. It reads the catalog from `ofx_offline_config.zip` inside the app bundle, so no network is involved. Price lookups through StoreKit fail as they do on an offline device, and nothing can be bought.
+* OpenFeint, Facebook (with Get Set Games' own wrappers of it), Tapjoy, ShareKit, PlayHaven, Flurry, Crittercism and Vungle are replaced by fake classes, and `NSClassFromString` reports Google's AdMob classes as absent. With a score server set, leaderboards and achievements work through them (see [online.md](online.md)); without one, the OpenFeint and Game Center screens say so.
+* The game's alerts ("Not Enough MP!", "Purchase Failed", "Connection Error", the rating prompt) are shown as Android dialogs with the game's own text and buttons.
+* Sharing: Twitter's and the Social framework's compose sheets, the mail sheet and iOS 6's activity sheet hand their text and link to Android's share sheet, and the game is told the sheet was cancelled. touchHLE posts and sends nothing itself.
+* 16.0.2 takes its list of worlds, stages and characters from the catalog of OpenFeint's store add-on (`OFXStore`). That add-on is real code in the app and is started when the game initialises OpenFeint. It reads the catalog from `ofx_offline_config.zip` inside the app bundle, so no network is involved. Price lookups and purchases through StoreKit fail as they do on a device that cannot reach the App Store.
 * Each version of an app has its own sandbox directory, named after the bundle identifier and the version (`com.getsetgames.megajump_16.0.2`), so builds installed side by side keep separate saves. If a directory named after the bundle identifier alone exists from an earlier touchHLE, its documents and library are copied into the new directory the first time a version runs.
 * Keychain items are kept in `Library/Keychains/touchHLE_keychain.plist` inside the app's sandbox. OpenFeint stores the keys of its encrypted save files there.
 * The app picker shows each app's version under its name and sorts builds of the same app by version. On Android a library screen takes the picker's place; see [android-app.md](android-app.md).
@@ -63,6 +72,8 @@ Geometry and rendering:
 * `UIImagePNGRepresentation`, backed by a PNG encoder in `image.rs`. cocos2d converts every JPEG texture through it.
 * `CGFontCreateWithFontName`, `CGFontGetCapHeight`, `CGFontGetXHeight`. The FontLabel library used by early versions draws all text through `CGFont`.
 * `-[UIFont fontName]`, `-[UIFont pointSize]`.
+* Core Graphics paths, from a context's own path functions and from `CGPath` objects: lines, rectangles, ellipses, arcs, arcs to a point, Bézier curves, filling by the nonzero and even-odd rules, stroking with the line width and stroke color, and clipping to a path. `CGContextSetShadow` and `CGContextSetShadowWithColor` draw a blurred shadow under paths, rectangles and text.
+* `UIFont` loads the app's own font files when asked for them by file name or by the names in the font: `BRLNSB.TTF` and `BRLNSR.TTF` (12.0.0 and later) and `BanzaiBros.otf` (20.0.0 and 21.0.4) used to fall back to the system font. Text drawn in a stroking mode gets its outline stroked.
 
 UIKit:
 
@@ -79,6 +90,9 @@ UIKit:
 * `UIApplicationDidChangeStatusBarFrameNotification`, `MPMovieDurationAvailableNotification`.
 * `UIGraphicsBeginImageContext`, `UIGraphicsBeginImageContextWithOptions`, `UIGraphicsGetImageFromCurrentImageContext`, `UIGraphicsEndImageContext`.
 * `UIKeyboardFrameEndUserInfoKey`, `UIWindowLevelNormal`, `UIWindowLevelStatusBar`, `UIWindowLevelAlert`, `UIEdgeInsetsZero`, `UIBackgroundTaskInvalid`, `UIImagePickerControllerOriginalImage`.
+* `UIAlertView` is shown as a dialog of the host system, and its delegate is told which button was chosen. While a recording is replayed, its cancel button is chosen without showing anything.
+* `UIActivityViewController`, `-[UIViewController presentViewController:animated:completion:]`, `dismissViewControllerAnimated:completion:`, `presentedViewController` and `presentingViewController`.
+* `UIWebView` keeps its delegate. A page that opens in the browser leaves a note in the web view; a sign-in page (one that hands a result back to the app through `redirect_uri`) is not opened.
 
 Foundation:
 
@@ -104,6 +118,7 @@ Foundation:
 * `-[NSArray arrayByAddingObject:]`, `-[NSArray arrayByAddingObjectsFromArray:]`; `-[NSArray sortedArrayUsingSelector:]` also on mutable arrays.
 * `-[NSData isEqual:]`, `-[NSData hash]`.
 * `-[NSDate isEqualToDate:]`, `+[NSTimeZone timeZoneWithAbbreviation:]`.
+* `-[NSDictionary keyEnumerator]`.
 * `-[NSObject self]`, `-[NSDictionary keysSortedByValueUsingSelector:]`, `-[NSProcessInfo globallyUniqueString]`; dates can be archived with `NSKeyedArchiver`.
 * `NSKeyedUnarchiver` decodes the archive's null reference as `nil`. It used to return the string `$null`, which crashed 16.0.3 on its second launch when AdColony read back the state it saves on exit.
 * `-[NSString stringByAddingPercentEscapesUsingEncoding:]` escapes what RFC 2396 does not allow in a URL. It used to stop touchHLE on any string that needed escaping, which crashed 2.0.7 when the "get set" button built its web address.
@@ -137,6 +152,9 @@ Security and StoreKit:
 * The Security framework: `SecItemAdd`, `SecItemCopyMatching`, `SecItemUpdate`, `SecItemDelete`, `SecRandomCopyBytes` and the `kSec…` constants they use.
 * `CCCrypt` for AES in CBC and ECB mode with optional PKCS#7 padding; `CC_SHA1_Init`, `CC_SHA1_Update`, `CC_SHA1_Final`, `CC_SHA256`.
 * `SKProductsRequest` can be created and started. It reports failure to its delegate.
+* `SKPaymentQueue`, `SKPayment`, `SKMutablePayment` and `SKPaymentTransaction`: payments are allowed and each fails with "Cannot connect to iTunes Store", as on a device that cannot reach the App Store; restoring purchases fails the same way.
+* Twitter's `TWTweetComposeViewController`, the Social framework's `SLComposeViewController` and Message UI's `MFMailComposeViewController` hand their text to the system's share sheet. 16.0.3's Twitter button crashed for want of the first.
+* Game Kit: `GKAchievement`, and `GKMatchRequest`, `GKMatchmakerViewController` and `GKSession`, which say that playing across two devices is not available.
 
 Objective-C runtime:
 
@@ -162,6 +180,8 @@ Third-party SDKs:
 * When an app initialises the faked `OpenFeint` class, the `OFXStore` add-on is initialised with the same settings if the app contains it.
 * The `Crittercism` crash reporter, Vungle's `VGVunglePub`, from 20.0.0 the `Kiip` rewards SDK, and in 21.0.4 Fabric and Crashlytics are replaced by fake classes. Only their entry classes are faked: the rest of each SDK stays in the app, unused.
 * `NSClassFromString` returns nil for `GADRequest` and `GADAdView`, which 17.0.4 looks for to find out whether AdMob is linked in.
+* Get Set Games' Facebook wrappers (`GSGFacebook…`, `GSGFB…`) are faked too: their sign-in dialog could never finish and, invisible, blocked the Game Over screen of 16.0.3.
+* Tapjoy's offer wall and OpenFeint's dashboard pages other than the leaderboards and achievements say that their service has closed. OpenFeint's achievement calls report achievements to the score server.
 
 Runtime for 17.0.4 and later (built with ARC, the stack protector and Grand Central Dispatch):
 

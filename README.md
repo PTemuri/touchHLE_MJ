@@ -24,8 +24,8 @@ Current state of each tested Mega Jump version. This table is kept up to date as
 | 16.0.2 | 3.0 | Playable | Menu, stage select, store, repeated rounds, results screen |
 | 16.0.3 | 3.0 | Playable | Menu, stage select, full round, results screen |
 | 17.0.4 | 4.3 | Playable | Menu, stage select, full round, Game Over |
-| 20.0.0 | 4.3 | Playable | Menu, full round, score screen; text in a fallback font |
-| 21.0.4 | 5.0 | Playable | Menu, full round, score screen; text in a fallback font |
+| 20.0.0 | 4.3 | Playable | Menu, full round, score screen, sharing |
+| 21.0.4 | 5.0 | Playable | Menu, full round, score screen, sharing |
 
 [dev-docs/mega-jump.md](dev-docs/mega-jump.md) has the tested builds with their checksums, what works in each of them, and the full list of fixes.
 
@@ -37,7 +37,7 @@ The Android build of the most recently finished roadmap stage is attached to the
 
 On Android the app opens on a library: add `.ipa` files from any folder, set options per build, and put a shortcut to a build on the home screen. [dev-docs/android-app.md](dev-docs/android-app.md) describes it.
 
-The game runs as if the device were offline. Sharing, the in-app store's purchases and promotional screens do nothing. Leaderboards work against a small score server that you run yourself, at home or on Cloudflare's free plan: [dev-docs/online.md](dev-docs/online.md).
+The game runs as if the device were offline: purchases fail as they would without a connection, and the game's own news and referral codes give their offline messages. Sharing a score hands the text to Android's share sheet. Leaderboards and achievements work against a small score server that you run yourself, at home or on Cloudflare's free plan: [dev-docs/online.md](dev-docs/online.md).
 
 ## What is different from touchHLE
 
