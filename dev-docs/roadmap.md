@@ -100,7 +100,7 @@ These two belong together: the builds from 17 on need new runtime subsystems, an
 
 Runtime, in this order:
 
-1. Blocks runtime (`_Block_copy`, `_Block_release`, block descriptors).
+1. Blocks runtime (`_Block_copy`, `_Block_release`, block descriptors). Done in stage 4, with `dispatch_async` to the main queue.
 2. ARC entry points (`objc_retain`, `objc_release`, `objc_storeStrong`, the autorelease-return functions).
 3. Grand Central Dispatch (`dispatch_once`, `dispatch_async`, main and global queues, groups, `dispatch_after`). 17.0.4 and 20.0.0 need up to here.
 4. For 21.0.4: weak references, dispatch sources and semaphores, runtime class creation, associated objects, and the iOS 5 to 8 classes it uses (`NSJSONSerialization`, `NSURLSession`, `AVPlayer`, gesture recognizers, `UIAlertController`).
@@ -116,3 +116,28 @@ Screen sizes:
 High-resolution game art ships only in 20.0.0 and 21.0.4 (`-hd` atlases, iPad and 568h assets). Builds up to 16.x have at most a few `@2x` interface images, so device emulation changes little for them beyond what `--scale-hack` already does.
 
 Finished when 17.0.4, 20.0.0 and 21.0.4 are Playable, and a build with high-resolution assets renders them at native scale with touch input lined up.
+
+## 10. Links, score settings and score views
+
+* Opening a link must not end the game. Today every link the game opens (the Facebook, Twitter and YouTube buttons, and any other `openURL:`) goes to the device's browser and touchHLE exits, as apps of that time expected. Open the browser and keep the game alive, so that coming back resumes it.
+* One score server address and player name for everything, which a single app can override. On Android the "Online" setting already applies to every game; add the override to a game's Options. Give computers a global setting too, where today the address is passed per run or per app.
+* A high-scores screen in the Android app: the leaderboards from the server for each app and version in the library, on a generic background, without starting the game.
+* A resizable home screen widget for Android that shows high scores, with a choice of which apps and versions it covers, and a swipe left or right to move between them.
+* Research which locations and characters can be unlocked in the game as it runs today, and which are locked behind the store and the advertising that cannot be reached. Write the result down per version, with what it would take to make each one reachable.
+
+Finished when a tapped link comes back to a running game, a server set once serves every build and can be overridden for one, scores can be read in the app and on the home screen without starting a game, and the unlock research is written up under `dev-docs`.
+
+## 11. What is still missing in the game
+
+Everything known to be missing in the playable builds that no earlier stage covers. Each item ends either working or written down as deliberately left out.
+
+* Mega Points: nothing can be bought, because price lookups fail as on an offline device, and "FREE MP!" has no videos or offers to earn from. What to do follows from the unlock research in stage 10.
+* The game's own server: Mega Code referral codes in 12.0.0 and the news in 16.x need `megajump.net`. Decide whether to answer them locally.
+* Sharing a score to Facebook or Twitter, and the email button on the Game Over screen.
+* Web pages that stay blank: the "get set" page in 2.0.x, the offers page behind "FREE MP!", and "MORE!" in 2.0.7, which does nothing at all.
+* Achievements: not kept by the score server and not shown.
+* OpenFeint beyond leaderboards: challenges, friends, announcements and the dashboard itself.
+* Multiplayer, and "Use as remote" and "Use as display" in 12.0.0 and later, which search forever because there are no device-to-device sessions (`GKSession`, `GKMatch`).
+* Text set in the game's `BRLNSB.TTF` falls back to the system font.
+* The cause of the end-of-round crash seen in 16.0.2, which has not been reproduced.
+* Checks never made or needing a person: sound and tilt in every build; the music and sound toggles; what the Mega Code screen of 12.0.0 shows; the deeper store and stage select screens of 2.0.x; leaderboards in 2.0 and 16.0.2; two devices seeing each other's scores.
