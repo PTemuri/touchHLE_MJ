@@ -2,7 +2,9 @@
 
 This is a fork of [touchHLE](https://github.com/touchHLE/touchHLE), the high-level emulator for early iOS apps. It has one focus: running [Mega Jump](https://en.wikipedia.org/wiki/Mega_Jump) (Get Set Games, 2010) well.
 
-Everything that makes this possible is touchHLE. If you are looking for the emulator itself, for other games, or for binary releases, go to the original project:
+Android builds of this fork, for Mega Jump only, are on this repository's [Releases](https://github.com/PTemuri/touchHLE_MJ/releases) page; see [dev-docs/releases.md](dev-docs/releases.md). They contain no game files.
+
+Everything that makes this possible is touchHLE. If you are looking for the emulator itself, for other games, or for touchHLE's own releases, go to the original project:
 
 * Source code: <https://github.com/touchHLE/touchHLE>
 * Website, downloads and FAQ: <https://touchhle.org/>

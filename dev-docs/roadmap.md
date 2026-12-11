@@ -100,6 +100,8 @@ Done in December 2026: "Share…" in a game's menu, and "Forget me…" in "Onlin
 * Release notes with the supported Mega Jump versions; no game files in the repository or the releases.
 * Licence texts in the app and on the release page (source under MPL 2.0, binaries under GPL 3 or later).
 
+Prepared in December 2026, waiting for the first release tag: a tag `v<touchHLE version>-mj<N>` makes a full release with the notes from `release-notes/<tag>.md`, the APK and both licence texts; the version shows the touchHLE base and the fork's revision everywhere, `versionCode` rises with every commit, and the app has About and Licences screens. See [releases.md](releases.md). The notes for `v0.3.0-mj1` are written; the release itself is made by pushing that tag.
+
 ## 9. Mega Jump 17 and later, with their screen sizes
 
 These two belong together: the builds from 17 on need new runtime subsystems, and they are the ones that ship high-resolution art.

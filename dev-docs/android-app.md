@@ -27,6 +27,8 @@ Most launchers draw the app's own icon as a small badge on the corner of a pinne
 
 When touchHLE cannot start a build, for example because of a misspelt option, it shows the reason in a message.
 
+**About and licences.** The line at the bottom of the library shows touchHLE_MJ's version. Tapping it shows the version, the touchHLE release it is based on and the licences; "Licences" there lists the copyright notices and licences of everything the app contains, followed by the full Mozilla Public License 2.0 and GNU General Public License 3. See [releases.md](releases.md) for how versions are numbered.
+
 ## Known gaps
 
 What the library still lacks or does roughly, noted in the review of stage 7:
