@@ -44,6 +44,11 @@ pub const CLASSES: ClassExports = objc_classes! {
 }
 - (())setExcludedActivityTypes:(id)_types {
 }
+// Not public, but apps set it with setValue:forKey:, and the mail activity
+// uses it as the message's subject.
+- (())setSubject:(id)subject {
+    social::set_subject(env, this, subject);
+}
 
 - (())viewDidAppear:(bool)animated {
     () = msg_super![env; this viewDidAppear:animated];
