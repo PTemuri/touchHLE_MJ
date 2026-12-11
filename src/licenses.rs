@@ -290,6 +290,15 @@ pub fn get_text() -> String {
     string
 }
 
+/// Like [get_text], but without reading the licences of the bundled libraries
+/// and fonts, which the caller shows itself. Reading them on Android needs SDL.
+#[cfg_attr(not(target_os = "android"), allow(dead_code))]
+pub fn get_text_without_bundled_files() -> String {
+    let mut string = String::new();
+    print(&mut string, /* resources_are_external_files: */ true).unwrap();
+    string
+}
+
 #[cfg(test)]
 #[test]
 fn test_external_files_license_text() {

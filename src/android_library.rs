@@ -112,6 +112,24 @@ pub unsafe extern "system" fn Java_org_touchhle_android_ScoreServer_nativeForget
     new_byte_array(env, &forget_reply(&server, &directory))
 }
 
+/// `static native byte[] nativeText()` of `org.touchhle.android.Licences`:
+/// what `--copyright` prints, without the licences of the bundled libraries
+/// and fonts.
+///
+/// # Safety
+///
+/// To be called by the Java virtual machine only.
+#[no_mangle]
+pub unsafe extern "system" fn Java_org_touchhle_android_Licences_nativeText(
+    env: *mut JNIEnv,
+    _class: jclass,
+) -> jbyteArray {
+    new_byte_array(
+        env,
+        crate::licenses::get_text_without_bundled_files().as_bytes(),
+    )
+}
+
 /// `static native byte[] nativeSummary(byte[] path)` of
 /// `org.touchhle.android.AppBundle`.
 ///

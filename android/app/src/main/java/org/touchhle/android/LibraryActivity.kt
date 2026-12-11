@@ -132,11 +132,12 @@ class LibraryActivity : Activity() {
 
         root.addView(
             TextView(this).apply {
-                text = "touchHLE_MJ · touchHLE ${BuildConfig.VERSION_NAME}"
+                text = "touchHLE_MJ ${AppVersion.name} · About and licences"
                 gravity = Gravity.CENTER
                 setTextSize(TypedValue.COMPLEX_UNIT_SP, 12f)
                 setTextColor(themeColor(android.R.attr.textColorSecondary))
-                setPadding(dp(16), dp(8), dp(16), dp(10))
+                setPadding(dp(16), dp(10), dp(16), dp(12))
+                setOnClickListener { showAbout() }
             }
         )
 
@@ -492,6 +493,26 @@ class LibraryActivity : Activity() {
                 }
             }
         }.start()
+    }
+
+    private fun showAbout() {
+        AlertDialog.Builder(this)
+            .setTitle("touchHLE_MJ")
+            .setMessage(
+                "Version ${AppVersion.name} (${AppVersion.code}), based on touchHLE " +
+                    "${AppVersion.base}.\n\n" +
+                    "touchHLE_MJ is a fork of touchHLE for running Mega Jump. It is not made or " +
+                    "supported by the touchHLE project.\n\n" +
+                    "Source code: ${AppVersion.SOURCE_URL}, under the Mozilla Public License " +
+                    "2.0. This app is licensed under the GNU General Public License, version 3 " +
+                    "or later.\n\n" +
+                    "Only use it with games you have obtained legally."
+            )
+            .setPositiveButton("OK", null)
+            .setNeutralButton("Licences") { _, _ ->
+                startActivity(Intent(this, LicencesActivity::class.java))
+            }
+            .show()
     }
 
     private fun showRename(game: Game) {
