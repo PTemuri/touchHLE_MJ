@@ -30,36 +30,44 @@ impl FsNodeBuilder {
         }
     }
 
-    fn find_or_make_directory(&mut self, path: &GuestPath) -> &mut FsNode {
+    /// The directory at `path`, made if it does not exist. `None` if the path
+    /// leads outside the bundle or through a file.
+    fn find_or_make_directory(&mut self, path: &GuestPath) -> Option<&mut FsNode> {
         let mut current = &mut self.root;
         for part in path.as_str().split('/') {
-            if part.is_empty() {
+            if part.is_empty() || part == "." {
                 continue;
             }
-            assert_ne!(part, "..", "unexpected .. in path: {path:?}");
+            if part == ".." {
+                return None;
+            }
             let FsNode::Directory { children, .. } = current else {
-                panic!("expected directory, got {current:?}");
+                return None;
             };
-
-            let next = children.entry(part.to_string()).or_insert_with(FsNode::dir);
-            current = next;
+            current = children.entry(part.to_string()).or_insert_with(FsNode::dir);
         }
-        current
+        matches!(current, FsNode::Directory { .. }).then_some(current)
     }
 
-    fn add_file(&mut self, path: &GuestPath, node: FsNode) {
-        let (parent_name, file_name) = path.parent_and_file_name().unwrap();
-        assert_ne!(file_name, "..", "unexpected .. in path: {path:?}");
-        let dir = self.find_or_make_directory(parent_name);
-        let FsNode::Directory { children, .. } = dir else {
-            panic!("expected directory, got {dir:?}");
+    fn add_file(&mut self, path: &GuestPath, node: FsNode) -> Result<(), ()> {
+        let (parent_name, file_name) = path
+            .as_str()
+            .rsplit_once('/')
+            .unwrap_or(("", path.as_str()));
+        if matches!(file_name, "" | "." | "..") {
+            return Err(());
+        }
+        let Some(FsNode::Directory { children, .. }) =
+            self.find_or_make_directory(GuestPath::new(parent_name))
+        else {
+            return Err(());
         };
-
         children.insert(file_name.to_string(), node);
+        Ok(())
     }
 
-    fn add_directory(&mut self, path: &GuestPath) {
-        self.find_or_make_directory(path);
+    fn add_directory(&mut self, path: &GuestPath) -> Result<(), ()> {
+        self.find_or_make_directory(path).map(|_| ()).ok_or(())
     }
 
     fn build(self) -> FsNode {
@@ -155,12 +163,24 @@ impl BundleData {
 
                 let mut builder = FsNodeBuilder::new();
                 for i in 0..archive_guard.len() {
-                    let file = archive_guard.by_index(i).unwrap(); // TODO: report IO error?
-                    let name = file.name().unwrap();
+                    let file = match archive_guard.by_index(i) {
+                        Ok(file) => file,
+                        Err(e) => {
+                            log!("Warning: skipping entry {} of the IPA archive: {}", i, e);
+                            continue;
+                        }
+                    };
+                    let Ok(name) = file.name() else {
+                        log!(
+                            "Warning: skipping entry {} of the IPA archive: its name is not valid",
+                            i
+                        );
+                        continue;
+                    };
                     if let Some(path) = name.strip_prefix(&bundle_path) {
                         let path = GuestPath::new(path);
-                        if file.is_dir() {
-                            builder.add_directory(path);
+                        let added = if file.is_dir() {
+                            builder.add_directory(path)
                         } else {
                             builder.add_file(
                                 path,
@@ -170,7 +190,10 @@ impl BundleData {
                                     metadata_map: metadata_map.clone(),
                                     index: i,
                                 }),
-                            );
+                            )
+                        };
+                        if added.is_err() {
+                            log!("Warning: skipping {:?} in the IPA archive: it cannot be placed in the bundle", name);
                         }
                     }
                 }
