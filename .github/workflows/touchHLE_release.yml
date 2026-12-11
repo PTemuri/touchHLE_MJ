@@ -2,7 +2,9 @@ name: Build touchHLE_MJ
 
 on:
   push:
-    tags: [ "stage-*" ]
+    # stage-N makes a pre-release; v<touchHLE version>-mj<N>, for example
+    # v0.3.0-mj1, makes a release. See dev-docs/releases.md.
+    tags: [ "stage-*", "v*-mj*" ]
   workflow_dispatch:
 
 env:
@@ -238,6 +240,33 @@ jobs:
         NOTES
         gh release delete "$GITHUB_REF_NAME" --repo "$GITHUB_REPOSITORY" --yes || true
         gh release create "$GITHUB_REF_NAME" "$apk" --repo "$GITHUB_REPOSITORY" --verify-tag --prerelease --title "touchHLE_MJ $GITHUB_REF_NAME ($version)" --notes-file release-notes.md
+    # A release tag makes a full release, with the notes from
+    # release-notes/<tag>.md and the licences from release-notes/licences.md.
+    - if: ${{ startsWith(github.ref, 'refs/tags/v') && contains(github.ref, '-mj') }}
+      name: Publish release
+      env:
+        GH_TOKEN: ${{ github.token }}
+      run: |
+        version="$(cargo run --quiet --package touchHLE_version)"
+        if [ "$version" != "$GITHUB_REF_NAME" ]; then
+          echo "The build's version, $version, is not the tag's name"
+          exit 1
+        fi
+        notes="release-notes/$GITHUB_REF_NAME.md"
+        if [ ! -f "$notes" ]; then
+          echo "$notes is missing"
+          exit 1
+        fi
+        if [ -z "$TOUCHHLE_KEYSTORE_FILE" ]; then
+          echo "A release must be signed with the repository's key"
+          exit 1
+        fi
+        apk="touchHLE_MJ_${version}_Android_AArch64.apk"
+        cp touchHLE.apk "$apk"
+        cp LICENSE LICENSE-MPL-2.0.txt
+        cp dev-scripts/gpl-3.0.txt COPYING-GPL-3.0.txt
+        cat "$notes" release-notes/licences.md > release-notes.md
+        gh release create "$GITHUB_REF_NAME" "$apk" LICENSE-MPL-2.0.txt COPYING-GPL-3.0.txt --repo "$GITHUB_REPOSITORY" --verify-tag --latest --title "touchHLE_MJ $GITHUB_REF_NAME" --notes-file release-notes.md
 
   build-win:
 
@@ -289,9 +318,15 @@ jobs:
     # building tests.
     - name: Lint
       shell: bash # no command output without this
-      run: dev-scripts/lint.sh
+      run: dev-scripts/lint.sh 2>&1 | tee lint.log; exit "${PIPESTATUS[0]}"
       env:
         CMAKE: ${{ github.workspace }}\vendor\cmake\bin\cmake
+    # Job logs need admin rights to read; annotations do not.
+    - if: ${{ failure() }}
+      name: Show lint errors as annotations
+      shell: bash
+      run: |
+        grep -iE -B2 -A8 '^error|error[: ]|failed' lint.log | head -60 | sed 's/^/::error::/' || true
     - name: Try to get cached copy of LLVM
       id: cache-llvm
       uses: actions/cache@v6
