@@ -8,7 +8,9 @@
  */
 package org.touchhle.android;
 
+import android.content.Context;
 import android.content.Intent;
+import android.net.wifi.WifiManager;
 
 import org.libsdl.app.SDLActivity;
 
@@ -24,6 +26,26 @@ public class MainActivity extends SDLActivity {
     public static final String EXTRA_APP = "app";
     /** touchHLE options for this run, separated by spaces. */
     public static final String EXTRA_OPTIONS = "options";
+
+    private WifiManager.MulticastLock nearbyLock;
+
+    /**
+     * Called by touchHLE while a game looks for other devices on the local
+     * network: without the lock, some devices drop the broadcasts it uses.
+     */
+    public void setNearbyDiscovery(boolean on) {
+        if (on && nearbyLock == null) {
+            WifiManager wifi = (WifiManager) getApplicationContext().getSystemService(Context.WIFI_SERVICE);
+            if (wifi != null) {
+                nearbyLock = wifi.createMulticastLock("touchHLE nearby play");
+                nearbyLock.setReferenceCounted(false);
+                nearbyLock.acquire();
+            }
+        } else if (!on && nearbyLock != null) {
+            nearbyLock.release();
+            nearbyLock = null;
+        }
+    }
 
     /** Called by touchHLE when the app shares text: opens the share sheet. */
     public void shareText(final String subject, final String text) {

@@ -1716,6 +1716,62 @@ pub fn share_text(env: &mut Environment, subject: &str, text: &str) -> Result<()
     }
 }
 
+/// Let the app receive broadcasts on the local network while a game looks
+/// for other devices. Android drops them otherwise on some devices.
+pub fn set_nearby_discovery(env: &mut Environment, on: bool) {
+    #[cfg(target_os = "android")]
+    {
+        let result = env.on_parent_stack_in_coroutine(|_, _| unsafe {
+            call_activity_bool("setNearbyDiscovery", on)
+        });
+        if let Err(error) = result {
+            log!("Could not change local network discovery: {}", error);
+        }
+    }
+    #[cfg(not(target_os = "android"))]
+    {
+        let _ = (env, on);
+    }
+}
+
+/// Calls a method of the running `MainActivity` that takes a `boolean`.
+#[cfg(target_os = "android")]
+unsafe fn call_activity_bool(name: &str, value: bool) -> Result<(), String> {
+    use jni_sys::{jobject, jvalue, JNIEnv};
+    extern "C" {
+        fn SDL_AndroidGetJNIEnv() -> *mut std::ffi::c_void;
+        fn SDL_AndroidGetActivity() -> *mut std::ffi::c_void;
+    }
+    let env = SDL_AndroidGetJNIEnv() as *mut JNIEnv;
+    if env.is_null() {
+        return Err("no JNI environment".to_string());
+    }
+    let activity = SDL_AndroidGetActivity() as jobject;
+    if activity.is_null() {
+        return Err("no activity".to_string());
+    }
+    let functions = (**env).v1_1;
+    let class = (functions.GetObjectClass)(env, activity);
+    let name = std::ffi::CString::new(name).unwrap();
+    let method = (functions.GetMethodID)(env, class, name.as_ptr(), c"(Z)V".as_ptr());
+    let result = if method.is_null() {
+        Err("the activity has no such method".to_string())
+    } else {
+        let arguments = [jvalue { z: value }];
+        (functions.CallVoidMethodA)(env, activity, method, arguments.as_ptr());
+        Ok(())
+    };
+    let result = if ((**env).v1_2.ExceptionCheck)(env) {
+        (functions.ExceptionClear)(env);
+        Err("the method failed".to_string())
+    } else {
+        result
+    };
+    (functions.DeleteLocalRef)(env, class);
+    (functions.DeleteLocalRef)(env, activity);
+    result
+}
+
 /// Calls `shareText` of the running `MainActivity`.
 #[cfg(target_os = "android")]
 unsafe fn share_on_android(subject: &str, text: &str) -> Result<(), String> {

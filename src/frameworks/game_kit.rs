@@ -21,7 +21,7 @@ mod gk_achievement;
 mod gk_leaderboard;
 mod gk_local_player;
 mod gk_score;
-mod gk_session;
+pub mod gk_session;
 mod gk_view_controllers;
 pub mod openfeint;
 pub mod score_service;
@@ -118,6 +118,7 @@ pub struct State {
     dashboard: id,
     /// The highest percentage reported for each achievement in this run.
     reported_achievements: HashMap<String, u32>,
+    sessions: gk_session::State,
 }
 
 fn state(env: &mut Environment) -> &mut State {

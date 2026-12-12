@@ -58,6 +58,7 @@ pub struct Options {
     pub zombie_objects: bool,
     pub original_store: bool,
     pub borrow_store_art: bool,
+    pub nearby_peers: Vec<String>,
     pub record_input: Option<PathBuf>,
     pub replay_input: Option<PathBuf>,
     pub exit_after_replay: bool,
@@ -100,6 +101,7 @@ impl Default for Options {
             zombie_objects: false,
             original_store: false,
             borrow_store_art: false,
+            nearby_peers: Vec::new(),
             record_input: None,
             replay_input: None,
             exit_after_replay: false,
@@ -287,6 +289,13 @@ impl Options {
             self.original_store = true;
         } else if arg == "--borrow-store-art" {
             self.borrow_store_art = true;
+        } else if let Some(hosts) = arg.strip_prefix("--nearby-peer=") {
+            self.nearby_peers.extend(
+                hosts
+                    .split(',')
+                    .filter(|host| !host.is_empty())
+                    .map(String::from),
+            );
         } else if let Some(path) = arg.strip_prefix("--record-input=") {
             self.record_input = Some(PathBuf::from(path));
         } else if let Some(path) = arg.strip_prefix("--replay-input=") {

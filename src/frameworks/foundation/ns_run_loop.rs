@@ -357,6 +357,7 @@ pub fn run_run_loop(
             let next_due = crate::libc::dispatch::run_pending(env);
             limit_sleep_time(&mut sleep_until, next_due);
             crate::frameworks::game_kit::handle_replies(env);
+            crate::frameworks::game_kit::gk_session::poll(env);
         }
 
         assert!(timers_tmp.is_empty());
