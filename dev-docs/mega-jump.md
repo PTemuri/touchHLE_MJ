@@ -42,7 +42,8 @@ Left out on purpose, or remaining:
 * "FREE MP!" opens the game's offers page, and a message says that Tapjoy's service has closed. Its "Done" leaves the page.
 * The game's own server (`megajump.net`) is not contacted, nor anything in its place. The news says "Connect to the internet to get the latest news", and the Mega Code pages answer with the game's own "Connection Error". A friend's code cannot be typed: the game puts a text field inside its alert, which the system dialog does not show, and the code could not be checked anyway.
 * Facebook on the Game Over screen of 16.0.3 and 17.0.4 does nothing. The game posts to Facebook only after signing in through its own copy of Facebook's old SDK, whose sign-in page cannot hand the result back to the app; that SDK is faked. Twitter, email and SHARE hand their text to Android's share sheet instead (see Behaviour).
-* OpenFeint's challenges, friends, chat, invitations and forums, and "Use as remote", "Use as display" and multiplayer, which need device-to-device connections, show a message saying they are not available; the game's "Cancel" or "OK" then leaves them.
+* OpenFeint's challenges, friends, chat, invitations and forums show a message saying they are not available; the game's "Cancel" or "OK" then leaves them.
+* "Use as remote" and "Use as display" work between two copies of touchHLE_MJ on one local network (12.0.0, 16.0.x and 17.0.4; both sides must run 12.0.0, or both 16.0.x or 17.0.4). The two-player mode cannot be opened in any version. See [multiplayer.md](multiplayer.md).
 * Links and web pages open in the device's browser, or in the app Android chooses for them (12.0.0's Facebook button opened the Facebook app on the test phone); the game waits, paused, until touchHLE comes back, and its own page then says "The page has opened in the browser." The pages are those of 2012 and may no longer exist.
 * Sound: nothing found that touchHLE does wrong. touchHLE decodes the game's AAC effects to within 63–74 dB of Apple's own decoder (`afconvert`), mixes at the phone's 48 kHz with OpenAL Soft's spline resampler in 20 ms periods, and Android's audio log shows no underruns during a round. The game's own samples are the likely cause: the effects are stereo AAC at 64 to 89 kbit/s, the music AAC at 64 and 80 kbit/s, and some loops and voices are 8-bit or 11 to 22 kHz AIFF ("get set, go!" is 8-bit at 11 kHz). What to listen for: clicks, gaps or stutter would be touchHLE's; a dull, swishy or hissy sound is in the files. 16.x also asks for `sfx-bootjump.aac`, which the app does not contain, so that sound is silent on an iPhone too.
 * 16.0.2's end-of-round crash was not seen again: twenty rounds in all, the last three in a row under `--zombie-objects` on the same save. It is closed as not reproduced.
@@ -86,7 +87,7 @@ UIKit:
 * `-[UILabel setAdjustsFontSizeToFitWidth:]` no longer asserts.
 * `-[UIApplication sendAction:to:from:forEvent:]`, `+[UIView setAnimationTransition:forView:cache:]`.
 * `UIWebView` answers the navigation methods (`canGoBack`, `goBack`, `stopLoading`, `loadHTMLString:baseURL:` and others) without loading anything.
-* `GKSession` can be allocated; creating a session returns nil.
+* `GKSession` finds and connects to other copies of touchHLE on the local network ([multiplayer.md](multiplayer.md)).
 * `+[UIPasteboard pasteboardWithName:create:]` exists and reports that there is no such pasteboard.
 * `UIApplicationDidChangeStatusBarFrameNotification`, `MPMovieDurationAvailableNotification`.
 * `UIGraphicsBeginImageContext`, `UIGraphicsBeginImageContextWithOptions`, `UIGraphicsGetImageFromCurrentImageContext`, `UIGraphicsEndImageContext`.
@@ -155,7 +156,7 @@ Security and StoreKit:
 * `SKProductsRequest` can be created and started. It reports failure to its delegate.
 * `SKPaymentQueue`, `SKPayment`, `SKMutablePayment` and `SKPaymentTransaction`: payments are allowed and each fails with "Cannot connect to iTunes Store", as on a device that cannot reach the App Store; restoring purchases fails the same way.
 * Twitter's `TWTweetComposeViewController`, the Social framework's `SLComposeViewController` and Message UI's `MFMailComposeViewController` hand their text to the system's share sheet. 16.0.3's Twitter button crashed for want of the first.
-* Game Kit: `GKAchievement`, and `GKMatchRequest`, `GKMatchmakerViewController` and `GKSession`, which say that playing across two devices is not available.
+* Game Kit: `GKAchievement`, `GKSession` over the local network, and `GKMatchRequest` and `GKMatchmakerViewController`, which say that matches over the internet are not available.
 
 Objective-C runtime:
 
