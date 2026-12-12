@@ -147,9 +147,9 @@ fn CFStringCreateMutable(
     allocator: CFAllocatorRef,
     max_length: CFIndex,
 ) -> CFMutableStringRef {
+    // A maximum length only promises that the string will not grow beyond
+    // it, so it is not enforced.
     assert!(allocator == kCFAllocatorDefault || env.mem.read(allocator).is_system_default()); // unimplemented
-                                                                                              // A maximum length only promises that the string will not grow beyond
-                                                                                              // it, so it is not enforced.
     assert!(max_length >= 0);
     msg_class![env; NSMutableString new]
 }
