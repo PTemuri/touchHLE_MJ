@@ -19,13 +19,15 @@ fn if_nameindex(_env: &mut Environment) -> ConstPtr<if_nameindex> {
     Ptr::null()
 }
 
-/// There are no network interfaces, as on a device with no connection.
+/// The one interface is the Wi-Fi interface, `en0`, which an iPhone has
+/// even when it is not connected. Its index is [EN0_INDEX].
+pub const EN0_INDEX: u32 = 1;
+
 fn if_nametoindex(env: &mut Environment, name: ConstPtr<u8>) -> u32 {
-    log_dbg!(
-        "if_nametoindex({:?}) => 0",
-        env.mem.cstr_at_utf8(name).unwrap_or("")
-    );
-    0
+    let name = env.mem.cstr_at_utf8(name).unwrap_or("");
+    let index = if name == "en0" { EN0_INDEX } else { 0 };
+    log_dbg!("if_nametoindex({:?}) => {}", name, index);
+    index
 }
 
 pub const FUNCTIONS: FunctionExports = &[

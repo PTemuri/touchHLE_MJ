@@ -41,6 +41,11 @@ fn CFStringAppend(
     msg![env; the_string appendString:appended_string]
 }
 
+fn CFStringLowercase(env: &mut Environment, the_string: CFMutableStringRef, _locale: CFLocaleRef) {
+    let lowercase: id = msg![env; the_string lowercaseString];
+    msg![env; the_string setString:lowercase]
+}
+
 fn CFStringAppendCharacters(
     env: &mut Environment,
     the_string: CFMutableStringRef,
@@ -143,7 +148,9 @@ fn CFStringCreateMutable(
     max_length: CFIndex,
 ) -> CFMutableStringRef {
     assert!(allocator == kCFAllocatorDefault || env.mem.read(allocator).is_system_default()); // unimplemented
-    assert_eq!(max_length, 0);
+                                                                                              // A maximum length only promises that the string will not grow beyond
+                                                                                              // it, so it is not enforced.
+    assert!(max_length >= 0);
     msg_class![env; NSMutableString new]
 }
 
@@ -490,6 +497,7 @@ pub const FUNCTIONS: FunctionExports = &[
     export_c_func!(CFStringConvertEncodingToIANACharSetName(_)),
     export_c_func!(CFStringCreateCopy(_, _)),
     export_c_func!(CFStringCreateMutable(_, _)),
+    export_c_func!(CFStringLowercase(_, _)),
     export_c_func!(CFStringCreateMutableCopy(_, _, _)),
     export_c_func!(CFStringCreateWithBytes(_, _, _, _, _)),
     export_c_func!(CFStringCreateWithCString(_, _, _)),

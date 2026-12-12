@@ -9,13 +9,19 @@ use std::collections::HashMap;
 use std::sync::LazyLock;
 
 use crate::dyld::{export_c_func, FunctionExports};
-use crate::libc::errno::{set_errno, ENOENT};
+use crate::libc::errno::{set_errno, ENOENT, ENOMEM};
 use crate::mem::{guest_size_of, ConstPtr, GuestUSize, MutPtr, MutVoidPtr, PAGE_SIZE};
 use crate::Environment;
 
 // Top level constants
 const CTL_KERN: i32 = 1;
+const CTL_NET: i32 = 4;
 const CTL_HW: i32 = 6;
+
+// CTL_NET
+const AF_ROUTE: i32 = 17;
+const AF_LINK: i32 = 18;
+const NET_RT_IFLIST: i32 = 3;
 
 // CTL_KERN
 const KERN_OSTYPE: i32 = 1;
@@ -189,8 +195,59 @@ fn sysctl(
                 newlen,
             )
         }
+        6 => {
+            let path: Vec<i32> = (0..6).map(|index| env.mem.read(name + index)).collect();
+            let en0 = crate::libc::net::if_::EN0_INDEX as i32;
+            assert_eq!(
+                path,
+                [CTL_NET, AF_ROUTE, 0, AF_LINK, NET_RT_IFLIST, en0],
+                "Unknown sysctl parameter {path:?}!"
+            );
+            let message = en0_link_message();
+            let len = message.len() as GuestUSize;
+            if !oldp.is_null() {
+                if env.mem.read(oldlenp) < len {
+                    set_errno(env, ENOMEM);
+                    return -1;
+                }
+                env.mem
+                    .bytes_at_mut(oldp.cast(), len)
+                    .copy_from_slice(&message);
+            }
+            env.mem.write(oldlenp, len);
+            0
+        }
         _ => unimplemented!("sysctl() for name length {name_len} is unimplemented!"),
     }
+}
+
+/// The routing message that `NET_RT_IFLIST` gives for `en0`: an
+/// `if_msghdr` followed by the `sockaddr_dl` holding the interface's name and
+/// hardware address, which is made up and locally administered.
+fn en0_link_message() -> Vec<u8> {
+    const IF_MSGHDR_SIZE: usize = 112;
+    const SOCKADDR_DL_SIZE: usize = 20;
+    const RTM_VERSION: u8 = 5;
+    const RTM_IFINFO: u8 = 0xe;
+    const IFT_ETHER: u8 = 6;
+    const ADDRESS: [u8; 6] = [0x02, 0x00, 0x00, 0x00, 0x00, 0x01];
+    let index = crate::libc::net::if_::EN0_INDEX as u16;
+    let mut message = vec![0u8; IF_MSGHDR_SIZE + SOCKADDR_DL_SIZE];
+    let length = message.len() as u16;
+    message[0..2].copy_from_slice(&length.to_le_bytes());
+    message[2] = RTM_VERSION;
+    message[3] = RTM_IFINFO;
+    message[12..14].copy_from_slice(&index.to_le_bytes());
+    let link = &mut message[IF_MSGHDR_SIZE..];
+    link[0] = SOCKADDR_DL_SIZE as u8;
+    link[1] = AF_LINK as u8;
+    link[2..4].copy_from_slice(&index.to_le_bytes());
+    link[4] = IFT_ETHER;
+    link[5] = 3;
+    link[6] = ADDRESS.len() as u8;
+    link[8..11].copy_from_slice(b"en0");
+    link[11..17].copy_from_slice(&ADDRESS);
+    message
 }
 
 fn sysctlbyname(
