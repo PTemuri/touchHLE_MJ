@@ -5,7 +5,6 @@ What does not work, or works only partly, in touchHLE_MJ as of December 2026 (af
 ## Store and unlocks
 
 * **Characters and worlds whose pictures were a download** cannot be used without help: Rolf, Slartie, Razzle and the seasonal characters, and the world Magica, in 16.0.2 and 16.0.3; the same plus Eterna, Aeria, Redfridge and the hidden seasonal characters in 17.0.4 and 20.0.0. Their pictures came from the game's server, which is gone ([unlockables.md](unlockables.md) marks them "Pictures missing"). For 20.0.0 the opt-in `--borrow-store-art` takes them from a 21.0.4 in the library, all but Pirate Sheldon's; 16.0.x and 17.0.4 downloaded older files that no build at hand carries *(16.0.x: inferred from the catalog, not checked in play)*. 21.0.4 carries all of its own.
-* Razzle unlocks without taking any points in 20.0.0 and 21.0.4; every other item tried was charged. Cause not found.
 * **Mega Point packs** fail as on a device without the App Store (2.0.7 and later). **Free Mega Points** from offers, advertising, Mega Codes and the Facebook "like" (2.0.7 and later) do not pay out; their services are gone. These are left as they are on purpose.
 * A character costs far more points than one round earns: around 130 rounds for 1,500 Mega Points, or for 15,000 coins in 2.0.2. That is the game's own economy.
 

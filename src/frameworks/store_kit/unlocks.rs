@@ -29,6 +29,11 @@ const COIN_BANK: &str = "bank";
 
 const CATEGORIES: &[&str] = &["Characters", "Worlds"];
 
+/// Hidden items that 20.0.0 and 21.0.4 unlock without taking any points,
+/// whatever price the catalog gives them. They are listed as free, so that
+/// the store says what buying them does.
+const UNLOCKED_FREE: &[&str] = &["com.getsetgames.megajump.char.razzle"];
+
 static IN_APP_PURCHASES_FOR_CATEGORY: fn(&mut Environment, id, SEL, id) -> id =
     in_app_purchases_for_category;
 
@@ -146,6 +151,12 @@ fn offer_hidden_items(env: &mut Environment, items: id) {
             () = msg![env; item setPurchaseCurrencyAmount:amount];
         }
 
+        let identifier: id = msg![env; item deliverableIdentifier];
+        let identifier = string(env, identifier);
+        if UNLOCKED_FREE.contains(&identifier.as_str()) {
+            () = msg![env; item setPurchaseCurrencyAmount:0];
+        }
+
         let parameters: id = msg![env; item customParameters];
         let parameters: id =
             msg_class![env; NSMutableDictionary dictionaryWithDictionary:parameters];
@@ -155,11 +166,18 @@ fn offer_hidden_items(env: &mut Environment, items: id) {
         () = msg![env; item setCustomParameters:parameters];
 
         let amount: i32 = msg![env; item purchaseCurrencyAmount];
-        echo!(
-            "The store offers {}, which its catalog hides, for {} points.",
-            title,
-            amount
-        );
+        if amount == 0 {
+            echo!(
+                "The store offers {}, which its catalog hides, for free.",
+                title
+            );
+        } else {
+            echo!(
+                "The store offers {}, which its catalog hides, for {} points.",
+                title,
+                amount
+            );
+        }
     }
 }
 

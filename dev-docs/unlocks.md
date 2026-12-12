@@ -26,12 +26,13 @@ Checked on a Galaxy S22, with points earned in a recorded round and, because a c
 * 2.0.2: Rosie bought for 15,000 coins (the bank went from 15,013 to 13), still unlocked after a restart; Buster refused with "Not enough coins".
 * 21.0.4: Razzle and Santa Redford, both hidden by the catalog, bought and still owned after a restart; Santa Redford cost 1,500 Mega Points (6,001 to 4,501, kept after the restart) and played a round.
 * 20.0.0 with `--borrow-store-art` and 21.0.4 in the library: 70 downloads copied at start-up, 35 hidden characters and worlds offered with their pictures; Redford P.I. bought for 1,500 Mega Points (1,511 to 11), still owned after a restart, and played a round with its borrowed sprite.
-* In both 20.0.0 and 21.0.4, Razzle unlocked without taking any points, while every other item tried was charged. Razzle's catalog entry looks like the others; the cause was not found.
+* In both 20.0.0 and 21.0.4 the game unlocks Razzle without taking any points, whatever the catalog's price; every other item tried was charged. The store therefore lists Razzle as free ("UNLOCK 0"), and it was checked to unlock with a balance of 0.
 
 ## Pricing rule
 
 * An item that cost real money gets the price later versions of the game charge for the same item in Mega Points, converted to the version's own currency at the game's rate. 2.0.2 has no Mega Points; 2.0.7 and later sell Rosie, Buster and Foxworthy for 1,500 Mega Points, and the game pays one Mega Point for ten coins, so they cost 15,000 coins from 2.0.2's coin bank.
-* A hidden item keeps the price its catalog gives it. One without a price (21.0.4's "2nd Anniversary Redford", once a gift) gets the price most of the other characters in the catalog have: 1,500 Mega Points.
+* Razzle, which 20.0.0 and 21.0.4 unlock without taking points, is listed as free.
+* Any other hidden item keeps the price its catalog gives it. One without a price (21.0.4's "2nd Anniversary Redford", once a gift) gets the price most of the other characters in the catalog have: 1,500 Mega Points.
 
 How long that takes: at a hundred-odd coins a round, a 1,500 Mega Point character is around 130 rounds, and a 2.0.2 character the same.
 

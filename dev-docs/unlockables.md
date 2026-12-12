@@ -235,7 +235,7 @@ The catalog hides 33 characters and the worlds Magica, Eterna and Aeria. Their p
 
 | Name | Price | How it can be had |
 |---|---|---|
-| Razzle | 1,500 MP | Pictures missing; with --borrow-store-art, Mega Points (offered by touchHLE_MJ) |
+| Razzle | free (catalog: 1,500 MP) | Pictures missing; with --borrow-store-art, free: the game gives it away whatever the price |
 | Redford | 1,500 MP | Mega Points |
 | Bluto | 3,000 MP | Mega Points |
 | Rosie | 500 MP | Mega Points |
@@ -330,7 +330,7 @@ The catalog hides 29 characters. Their pictures are in the app (`dlc/payloads`),
 
 | Name | Price | How it can be had |
 |---|---|---|
-| Razzle | 1,500 MP | Mega Points; hidden by the catalog, offered by touchHLE_MJ |
+| Razzle | free (catalog: 1,500 MP) | Unlocks without points: the game gives it away whatever the price |
 | Redford | 1,500 MP | Mega Points |
 | Bluto | 3,000 MP | Mega Points |
 | Rosie | 500 MP | Mega Points |
