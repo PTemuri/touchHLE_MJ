@@ -14,6 +14,7 @@ class GameOptions(
     var scoreServer: String = "",
     var playerName: String = "",
     var originalStore: Boolean = false,
+    var borrowStoreArt: Boolean = false,
 ) {
     fun text(): String {
         val options = ArrayList<String>()
@@ -32,6 +33,9 @@ class GameOptions(
         if (originalStore) {
             options.add(ORIGINAL_STORE)
         }
+        if (borrowStoreArt) {
+            options.add(BORROW_STORE_ART)
+        }
         if (scoreServer.isNotBlank()) {
             options.add(SCORE_SERVER + scoreServer.trim())
         }
@@ -45,6 +49,7 @@ class GameOptions(
     companion object {
         const val NETWORK_ACCESS = "--allow-network-access"
         const val ORIGINAL_STORE = "--original-store"
+        const val BORROW_STORE_ART = "--borrow-store-art"
         const val SCORE_SERVER = "--score-server="
         const val PLAYER_NAME = "--player-name="
 
@@ -83,6 +88,7 @@ class GameOptions(
                         options.scale = scale!!
                     option == NETWORK_ACCESS -> options.networkAccess = true
                     option == ORIGINAL_STORE -> options.originalStore = true
+                    option == BORROW_STORE_ART -> options.borrowStoreArt = true
                     option.startsWith(SCORE_SERVER) -> options.scoreServer = option.removePrefix(SCORE_SERVER)
                     option.startsWith(PLAYER_NAME) ->
                         options.playerName = java.net.URLDecoder.decode(option.removePrefix(PLAYER_NAME), "UTF-8")

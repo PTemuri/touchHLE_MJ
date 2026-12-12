@@ -383,6 +383,13 @@ class LibraryActivity : Activity() {
         content.addView(unlocks)
         content.addView(caption("Mega Jump: the ones once sold for real money, or hidden by the store."))
 
+        val borrowArt = CheckBox(this).apply {
+            text = "Use another build's pictures for downloadable items"
+            isChecked = options.borrowStoreArt
+        }
+        content.addView(borrowArt)
+        content.addView(caption("Mega Jump 16 to 20: copies the pictures of characters and worlds the game used to download from another build in the library, such as 21.0.4."))
+
         content.addView(caption("Score server for this build"))
         val scoreServer = EditText(this).apply {
             setText(options.scoreServer)
@@ -435,6 +442,7 @@ class LibraryActivity : Activity() {
                         scoreServer.text.toString(),
                         playerName.text.toString(),
                         !unlocks.isChecked,
+                        borrowArt.isChecked,
                     ).text()
                 )
                 ScoresWidget.refreshAll(this)

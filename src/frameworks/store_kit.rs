@@ -5,6 +5,7 @@
  */
 //! StoreKit
 
+pub mod borrowed_art;
 mod sk_payment_queue;
 mod sk_product;
 pub mod unlocks;

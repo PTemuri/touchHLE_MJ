@@ -141,7 +141,7 @@ fn parse_server(url: &str) -> Result<Server, String> {
 /// A JSON value. Numbers keep their text, because scores can be larger than
 /// a floating-point number holds exactly.
 #[derive(Clone, Debug, PartialEq)]
-enum Json {
+pub(crate) enum Json {
     Null,
     Bool(bool),
     Number(String),
@@ -151,7 +151,7 @@ enum Json {
 }
 
 impl Json {
-    fn parse(text: &str) -> Option<Json> {
+    pub(crate) fn parse(text: &str) -> Option<Json> {
         let mut parser = JsonParser {
             bytes: text.as_bytes(),
             position: 0,
@@ -161,7 +161,7 @@ impl Json {
         (parser.position == parser.bytes.len()).then_some(value)
     }
 
-    fn get(&self, key: &str) -> Option<&Json> {
+    pub(crate) fn get(&self, key: &str) -> Option<&Json> {
         match self {
             Json::Object(members) => members
                 .iter()
@@ -171,7 +171,7 @@ impl Json {
         }
     }
 
-    fn string(&self, key: &str) -> Option<&str> {
+    pub(crate) fn string(&self, key: &str) -> Option<&str> {
         match self.get(key)? {
             Json::String(string) => Some(string),
             _ => None,

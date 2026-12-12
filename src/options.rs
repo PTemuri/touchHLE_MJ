@@ -57,6 +57,7 @@ pub struct Options {
     pub print_fps: bool,
     pub zombie_objects: bool,
     pub original_store: bool,
+    pub borrow_store_art: bool,
     pub record_input: Option<PathBuf>,
     pub replay_input: Option<PathBuf>,
     pub exit_after_replay: bool,
@@ -98,6 +99,7 @@ impl Default for Options {
             print_fps: false,
             zombie_objects: false,
             original_store: false,
+            borrow_store_art: false,
             record_input: None,
             replay_input: None,
             exit_after_replay: false,
@@ -283,6 +285,8 @@ impl Options {
             self.zombie_objects = true;
         } else if arg == "--original-store" {
             self.original_store = true;
+        } else if arg == "--borrow-store-art" {
+            self.borrow_store_art = true;
         } else if let Some(path) = arg.strip_prefix("--record-input=") {
             self.record_input = Some(PathBuf::from(path));
         } else if let Some(path) = arg.strip_prefix("--replay-input=") {

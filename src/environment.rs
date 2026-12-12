@@ -448,6 +448,10 @@ impl Environment {
             // the game crashes with a null page access error.
             log!("Applying game-specific hack for Critter Crunch: zeroing memory on alloc instead of free.");
         }
+        let mut fs = fs;
+        if options.borrow_store_art {
+            frameworks::store_kit::borrowed_art::borrow(&bundle, &mut fs);
+        }
         let executable = mach_o::MachO::load_from_file(
             bundle.executable_path(),
             &fs,

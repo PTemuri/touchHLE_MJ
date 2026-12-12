@@ -304,6 +304,13 @@ Other options:
         characters and worlds it sold for real money, or that its store
         catalog hides, are sold for the game's own points.
 
+    --borrow-store-art
+        For Mega Jump 16.0.2 to 20.0.0: give the characters and worlds whose
+        pictures the game used to download the pictures that another build in
+        touchHLE_apps carries (21.0.4 does), wherever the store catalogs name
+        the same download. The files are copied into this build's own folder;
+        nothing is downloaded.
+
     --zombie-objects
         Debugging aid for use-after-free bugs in an app or in touchHLE.
 
