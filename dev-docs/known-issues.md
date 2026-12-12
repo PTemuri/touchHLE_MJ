@@ -14,7 +14,7 @@ What does not work, or works only partly, in touchHLE_MJ as of December 2026 (af
 * Facebook on the Game Over screen does nothing (16.0.3, 17.0.4). Twitter, email and SHARE hand their text to Android's share sheet instead (16.0.3, 20.0.0, 21.0.4).
 * OpenFeint's challenges, friends, chat, invitations and forums are not available and say so (12.0.0 to 21.0.4).
 * "Use as remote" and "Use as display" work only between two copies of touchHLE_MJ on one local network, and only between matching versions (both 12.0.0, or both 16.0.x or 17.0.4); a mismatched pair connects and then misbehaves. Between two real copies of touchHLE it has not been tried, only against a test script on a computer ([multiplayer.md](multiplayer.md)). 20.0.0 and 21.0.4 have no button for it.
-* The two-player mode, nearby or over the internet, cannot be opened in any version, and touchHLE does not implement its peer picker or `GKMatch`.
+* The two-player mode, nearby or over the internet, cannot be opened in any version, and as shipped it cannot send a packet even when connected. touchHLE does not implement its peer picker or `GKMatch`. How it could be opened is in [multiplayer.md](multiplayer.md#how-to-unlock-it).
 * 17.0.4's weekly rank on the Game Over screen invites a Game Center sign-in that cannot happen.
 * Links open in the phone's browser or in whatever app Android picks; the pages are those of 2012 and may be gone (2.0.x, 12.0.0, 16.0.3).
 
