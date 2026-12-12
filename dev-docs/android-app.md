@@ -20,7 +20,7 @@ The Android app opens on a library of the games you have added. This page descri
 
 | Action | What it does |
 |---|---|
-| Options… | Device (iPhone, iPhone 4, iPhone 5 or iPad, or the one chosen for the game), orientation at start, rendering scale, network access, whether locked characters and worlds are sold for points ([unlocks.md](unlocks.md)), a score server and player name for this build in place of those in "Online", and any other touchHLE options, for this build only. |
+| Options… | Device (iPhone, iPhone 4, iPhone 5 or iPad, or the one chosen for the game), orientation at start, rendering scale, network access, whether locked characters and worlds are sold for points and whether another build's pictures are used for downloadable ones ([unlocks.md](unlocks.md)), a score server and player name for this build in place of those in "Online", and any other touchHLE options, for this build only. |
 | Add to home screen | Asks the home screen to pin a shortcut that starts this build directly. The shortcut has the game's own name; its icon is the game's own icon with the version number along the bottom. |
 | Share… | Hands the game's `.ipa` file to the system share sheet, for example to send it to another device with Quick Share. On a device with touchHLE_MJ, opening the received file and choosing touchHLE adds it to the library. |
 | Rename… | Changes the name shown in the library. Shortcuts keep the game's own name. |

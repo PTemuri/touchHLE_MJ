@@ -235,4 +235,6 @@ Found in stage 12:
 * Key-value observing watches the app's own setters: observing a key wraps the app's `setKey:` in the class that implements it, as iOS does. 20.0.0 and 21.0.4 build their store lists from notifications about a node's `position`; without them a list stayed at its first four items.
 * `CGRectIntersectsRect` takes rectangles with negative sizes by their edges. `NSClassFromString(@"SecureUDID")` is nil.
 * Store unlocks: `--original-store` and the hook that sells hidden or paid characters and worlds for points ([unlocks.md](unlocks.md)).
+* `--borrow-store-art` copies the pictures of downloadable characters and worlds from another build in the library whose catalog names the same download ([unlocks.md](unlocks.md)).
+* The Wi-Fi interface `en0` exists, with a made-up, locally administered hardware address, which `if_nametoindex` and the routing `sysctl` (`NET_RT_IFLIST`) report. OpenFeint stores the address with every purchase and stopped touchHLE on 20.0.0's first one without it. AdColony then needed `CFStringLowercase`, and `CFStringCreateMutable` with a length limit.
 

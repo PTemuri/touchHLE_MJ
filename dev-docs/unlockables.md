@@ -2,7 +2,7 @@
 
 Everything each version sells or unlocks, with its price and how it can be had in touchHLE_MJ today. [unlocks.md](unlocks.md) explains the currencies and how touchHLE_MJ prices what used to cost real money or was hidden.
 
-"MP" is Mega Points. "How it can be had" assumes the default settings; with `--original-store` the items marked "offered by touchHLE_MJ" stay as the game shipped them.
+"MP" is Mega Points. "How it can be had" assumes the default settings; with `--original-store` the items marked "offered by touchHLE_MJ" stay as the game shipped them. "Pictures missing" marks a character, world or wallpaper whose pictures the game downloaded from its server, which is gone; it cannot be used unless `--borrow-store-art` finds them in another build ([unlocks.md](unlocks.md)).
 
 Sources: for 16.0.2 to 21.0.4, the store catalog each build carries (`ofx_offline_config.zip`); for the older builds, the product definitions in the game's code. Prices read from the code are marked where a value could not be read.
 
@@ -53,10 +53,9 @@ Mega Points first appear here: the Game Over screen turns coins into them. Every
 
 **Mega Point packs:** App Store, out of reach. **"Earn free MP" offers and Mega Code rewards:** out of reach.
 
-
 ## 16.0.2 and 16.0.3
 
-The two builds carry the same catalog. Characters and worlds whose pictures were a download (marked below) are inferred from the catalog: their files are not in the app, and the server that sent them is gone; this was not checked in play.
+The two builds carry the same catalog. The items marked "Pictures missing" are inferred from the catalog: their files are not in the app, and none of their downloads matches one that 21.0.4 carries, so `--borrow-store-art` cannot help. Not checked in play.
 
 **Mega Points** (8)
 
@@ -92,37 +91,37 @@ The two builds carry the same catalog. Characters and worlds whose pictures were
 | Tyrone | 1,500 MP | Mega Points |
 | Sheldon | 1,500 MP | Mega Points |
 | Pepper | 1,500 MP | Mega Points |
-| Rolf | 1,500 MP | Out of reach: its pictures were a download that is gone |
-| Slartie | 1,500 MP | Out of reach: its pictures were a download that is gone |
-| Razzle | 1,500 MP | Out of reach: its pictures were a download that is gone |
-| Frankenford | 1,500 MP | Out of reach: its pictures were a download that is gone |
-| Jack O' Rabbit | 1,500 MP | Out of reach: its pictures were a download that is gone |
-| Pepper's Ghost | 1,500 MP | Out of reach: its pictures were a download that is gone |
-| Teen Rolf | 1,500 MP | Out of reach: its pictures were a download that is gone |
-| Shellini | 1,500 MP | Out of reach: its pictures were a download that is gone |
-| Moonkitten | 1,500 MP | Out of reach: its pictures were a download that is gone |
-| Super Redford | 1,500 MP | Out of reach: its pictures were a download that is gone |
-| Santa Redford | 1,500 MP | Out of reach: its pictures were a download that is gone |
+| Rolf | 1,500 MP | Pictures missing |
+| Slartie | 1,500 MP | Pictures missing |
+| Razzle | 1,500 MP | Pictures missing |
+| Frankenford | 1,500 MP | Pictures missing |
+| Jack O' Rabbit | 1,500 MP | Pictures missing |
+| Pepper's Ghost | 1,500 MP | Pictures missing |
+| Teen Rolf | 1,500 MP | Pictures missing |
+| Shellini | 1,500 MP | Pictures missing |
+| Moonkitten | 1,500 MP | Pictures missing |
+| Super Redford | 1,500 MP | Pictures missing |
+| Santa Redford | 1,500 MP | Pictures missing |
 
 **Stages** (40): Sunshine Glade 1,500 MP, Treetop Village 3,000 MP, City of Mists 4,500 MP, Burning Sands 6,000 MP, Thunder Clouds 7,500 MP, Silvery Moon 9,000 MP, Starry Sky 10,500 MP, Edge of Space 12,000 MP, Comet Nebula 13,500 MP, Galactic Core 15,000 MP, Sunshine Glade - Hardcore 1,500 MP, Treetop Village - Hardcore 3,000 MP, City of Mists - Hardcore 4,500 MP, Burning Sands - Hardcore 6,000 MP, Thunder Clouds - Hardcore 7,500 MP, Silvery Moon - Hardcore 9,000 MP, Starry Sky - Hardcore 10,500 MP, Edge of Space - Hardcore 12,000 MP, Comet Nebula - Hardcore 13,500 MP, Galactic Core - Hardcore 15,000 MP, Magica Stage 1 1,500 MP, Magica Stage 2 3,000 MP, Magica Stage 3 4,500 MP, Magica Stage 4 6,000 MP, Magica Stage 5 7,500 MP, Magica Stage 6 9,000 MP, Magica Stage 7 10,500 MP, Magica Stage 8 12,000 MP, Magica Stage 9 13,500 MP, Magica Stage 10 15,000 MP, Magica Stage 11 1,500 MP, Magica Stage 12 3,000 MP, Magica Stage 13 4,500 MP, Magica Stage 14 6,000 MP, Magica Stage 15 7,500 MP, Magica Stage 16 9,000 MP, Magica Stage 17 10,500 MP, Magica Stage 18 12,000 MP, Magica Stage 19 13,500 MP, Magica Stage 20 15,000 MP.
 
 **Powerups** (32): 1 Save Star 500 MP, 5 Save Stars 2,000 MP, 10 Save Stars 3,500 MP, 25 Save Stars 7,500 MP, Power Shield 500 MP, Turbo Power Shield 1,000 MP, Super Power Shield 2,000 MP, Mega Power Shield 3,000 MP, Lucky Blast 500 MP, Turbo Lucky Blast 1,000 MP, Super Lucky Blast 2,000 MP, Mega Lucky Blast 3,000 MP, Anti Gravity Boots 500 MP, Turbo Anti Gravity Boots 1,000 MP, Super Anti Gravity Boots 2,000 MP, Mega Anti Gravity Boots 3,000 MP, Magnet 500 MP, Turbo Magnet 1,000 MP, Super Magnet 2,000 MP, Mega Magnet 3,000 MP, Action Umbrella 500 MP, Turbo Action Umbrella 1,000 MP, Super Action Umbrella 2,000 MP, Mega Action Umbrella 3,000 MP, Balloon 500 MP, Turbo Balloon 1,000 MP, Super Balloon 2,000 MP, Mega Balloon 3,000 MP, Jump Boots 500 MP, Turbo Jump Boots 1,000 MP, Super Jump Boots 2,000 MP, Mega Jump Boots 3,000 MP.
 
 **Wallpapers** (20): Foxworthy #1 100 MP, Redford #1 100 MP, Redford #2 100 MP, Rosie #1 100 MP, Rosie #2 100 MP, Rocky #1 100 MP, Buster #1 100 MP, Bluto #1 100 MP, Bradley #1 100 MP, Pon Pon #1 100 MP, Mega Jump - Forest 100 MP, Mega Jump - Look Closely 100 MP, Koko #1 100 MP, Chippy #1 100 MP, Ridley #1 100 MP, Mega Jump - Thunder Clouds 100 MP, Mega Jump - Galactic Core 100 MP, Mega Jump - Edge of Space 100 MP, Mega Jump - Silvery Moon 100 MP, Rolf #1 free.
-1 of them: out of reach: its pictures were a download that is gone.
+1 of them: pictures missing.
 
 **Worlds** (2)
 
 | Name | Price | How it can be had |
 |---|---|---|
 | Prima | 5,000 MP | Mega Points |
-| Magica | 2,500 MP | Out of reach: its pictures were a download that is gone |
+| Magica | 2,500 MP | Pictures missing |
 
 **Pocket Powerups** (10): Mega Magnet 250 MP, Mega Shield 100 MP, Mega Jump Boots 100 MP, Mega Umbrella 150 MP, Mega Balloon 250 MP, Mega Lucky Blast 150 MP, Mega Anti Gravity Boots 100 MP, No Powerups 250 MP, Lead Foot 150 MP, Double Time 250 MP.
 
 ## 17.0.4
 
-The catalog hides 18 characters, most of them seasonal. None of their pictures are in the app, so touchHLE_MJ leaves them hidden.
+The catalog hides 18 characters, most of them seasonal. Only one of this build's 34 downloads matches one that 21.0.4 carries, so their pictures cannot be borrowed and they stay out of reach.
 
 **Mega Points** (8)
 
@@ -158,52 +157,52 @@ The catalog hides 18 characters, most of them seasonal. None of their pictures a
 | Tyrone | 1,500 MP | Mega Points |
 | Sheldon | 1,500 MP | Mega Points |
 | Pepper | 1,500 MP | Mega Points |
-| Slartie | 1,500 MP | Out of reach: its pictures were a download that is gone |
-| Rolf | 1,500 MP | Out of reach: its pictures were a download that is gone |
-| Razzle | 1,500 MP | Out of reach: hidden, and its pictures were a download that is gone |
-| Frankenford | 1,500 MP | Out of reach: hidden, and its pictures were a download that is gone |
-| Jack O' Rabbit | 1,500 MP | Out of reach: hidden, and its pictures were a download that is gone |
-| Pepper's Ghost | 1,500 MP | Out of reach: hidden, and its pictures were a download that is gone |
-| Teen Rolf | 1,500 MP | Out of reach: hidden, and its pictures were a download that is gone |
-| Shellini | 1,500 MP | Out of reach: hidden, and its pictures were a download that is gone |
-| Moonkitten | 1,500 MP | Out of reach: hidden, and its pictures were a download that is gone |
-| Super Redford | 1,500 MP | Out of reach: hidden, and its pictures were a download that is gone |
-| Santa Redford | 1,500 MP | Out of reach: hidden, and its pictures were a download that is gone |
-| Buster's Lights | 1,500 MP | Out of reach: hidden, and its pictures were a download that is gone |
-| Chimp in a Box | 1,500 MP | Out of reach: hidden, and its pictures were a download that is gone |
-| Bryan | 1,500 MP | Out of reach: its pictures were a download that is gone |
-| Redford P.I. | 1,500 MP | Out of reach: hidden, and its pictures were a download that is gone |
-| El Redford | 1,500 MP | Out of reach: hidden, and its pictures were a download that is gone |
-| Delia | 1,500 MP | Out of reach: hidden, and its pictures were a download that is gone |
-| Sue | 1,500 MP | Out of reach: hidden, and its pictures were a download that is gone |
-| Popper | 1,500 MP | Out of reach: hidden, and its pictures were a download that is gone |
-| St. Patty O' Ford | 1,500 MP | Out of reach: hidden, and its pictures were a download that is gone |
-| Redfridge | 3,500 MP | Out of reach: its pictures were a download that is gone |
-| 2nd Anniversary Redford | free | Out of reach: hidden, and its pictures were a download that is gone |
-| Yoo Hoo | 1,500 MP | Out of reach: its pictures were a download that is gone |
-| Snidely Rolflash | 1,500 MP | Out of reach: its pictures were a download that is gone |
-| Fu ManDizzy | 1,500 MP | Out of reach: its pictures were a download that is gone |
-| Capt. Sheldon | 1,500 MP | Out of reach: its pictures were a download that is gone |
-| Blanders | 1,500 MP | Out of reach: its pictures were a download that is gone |
-| Stacheford | 1,500 MP | Out of reach: its pictures were a download that is gone |
-| Jingleford | 1,500 MP | Out of reach: its pictures were a download that is gone |
-| Rudrolf | 1,500 MP | Out of reach: its pictures were a download that is gone |
+| Slartie | 1,500 MP | Pictures missing |
+| Rolf | 1,500 MP | Pictures missing |
+| Razzle | 1,500 MP | Pictures missing; hidden |
+| Frankenford | 1,500 MP | Pictures missing; hidden |
+| Jack O' Rabbit | 1,500 MP | Pictures missing; hidden |
+| Pepper's Ghost | 1,500 MP | Pictures missing; hidden |
+| Teen Rolf | 1,500 MP | Pictures missing; hidden |
+| Shellini | 1,500 MP | Pictures missing; hidden |
+| Moonkitten | 1,500 MP | Pictures missing; hidden |
+| Super Redford | 1,500 MP | Pictures missing; hidden |
+| Santa Redford | 1,500 MP | Pictures missing; hidden |
+| Buster's Lights | 1,500 MP | Pictures missing; hidden |
+| Chimp in a Box | 1,500 MP | Pictures missing; hidden |
+| Bryan | 1,500 MP | Pictures missing |
+| Redford P.I. | 1,500 MP | Pictures missing; hidden |
+| El Redford | 1,500 MP | Pictures missing; hidden |
+| Delia | 1,500 MP | Pictures missing; hidden |
+| Sue | 1,500 MP | Pictures missing; hidden |
+| Popper | 1,500 MP | Pictures missing; hidden |
+| St. Patty O' Ford | 1,500 MP | Pictures missing; hidden |
+| Redfridge | 3,500 MP | Pictures missing |
+| 2nd Anniversary Redford | free | Pictures missing; hidden |
+| Yoo Hoo | 1,500 MP | Pictures missing |
+| Snidely Rolflash | 1,500 MP | Pictures missing |
+| Fu ManDizzy | 1,500 MP | Pictures missing |
+| Capt. Sheldon | 1,500 MP | Pictures missing |
+| Blanders | 1,500 MP | Pictures missing |
+| Stacheford | 1,500 MP | Pictures missing |
+| Jingleford | 1,500 MP | Pictures missing |
+| Rudrolf | 1,500 MP | Pictures missing |
 
 **Stages** (79): Burning Sands 6,000 MP, Sunshine Glade 1,500 MP, Thunder Clouds 7,500 MP, Silvery Moon 9,000 MP, Starry Sky 10,500 MP, Edge of Space 12,000 MP, Treetop Village 3,000 MP, Comet Nebula 13,500 MP, Galactic Core 15,000 MP, Sunshine Glade - Hardcore 1,500 MP, Treetop Village - Hardcore 3,000 MP, City of Mists - Hardcore 4,500 MP, Burning Sands - Hardcore 6,000 MP, Thunder Clouds - Hardcore 7,500 MP, Silvery Moon - Hardcore 9,000 MP, Starry Sky - Hardcore 10,500 MP, Edge of Space - Hardcore 12,000 MP, Comet Nebula - Hardcore 13,500 MP, City of Mists 4,500 MP, Galactic Core - Hardcore 15,000 MP, Eterna Stage 2 3,000 MP, Eterna Stage 3 4,500 MP, Eterna Stage 4 6,000 MP, Eterna Stage 5 7,500 MP, Eterna Stage 6 9,000 MP, Eterna Stage 7 10,500 MP, Eterna Stage 8 12,000 MP, Eterna Stage 9 13,500 MP, Eterna Stage 10 15,000 MP, Eterna Stage 11 1,500 MP, Eterna Stage 12 3,000 MP, Eterna Stage 13 4,500 MP, Eterna Stage 14 6,000 MP, Eterna Stage 15 7,500 MP, Eterna Stage 16 9,000 MP, Eterna Stage 17 10,500 MP, Eterna Stage 18 12,000 MP, Eterna Stage 19 13,500 MP, Eterna Stage 20 15,000 MP, Magica Stage 1 1,500 MP, Magica Stage 2 3,000 MP, Magica Stage 3 4,500 MP, Magica Stage 4 6,000 MP, Magica Stage 5 7,500 MP, Magica Stage 6 9,000 MP, Magica Stage 7 10,500 MP, Magica Stage 8 12,000 MP, Magica Stage 9 13,500 MP, Magica Stage 10 15,000 MP, Magica Stage 11 1,500 MP, Magica Stage 12 3,000 MP, Magica Stage 13 4,500 MP, Magica Stage 14 6,000 MP, Magica Stage 15 7,500 MP, Magica Stage 16 9,000 MP, Magica Stage 17 10,500 MP, Magica Stage 18 12,000 MP, Magica Stage 19 13,500 MP, Magica Stage 20 15,000 MP, Aeria Stage 1 1,500 MP, Aeria Stage 2 3,000 MP, Aeria Stage 3 4,500 MP, Aeria Stage 4 6,000 MP, Aeria Stage 5 7,500 MP, Aeria Stage 6 9,000 MP, Aeria Stage 7 10,500 MP, Aeria Stage 8 12,000 MP, Aeria Stage 9 13,500 MP, Aeria Stage 10 15,000 MP, Aeria Stage 11 1,500 MP, Aeria Stage 12 3,000 MP, Aeria Stage 13 4,500 MP, Aeria Stage 14 6,000 MP, Aeria Stage 15 7,500 MP, Aeria Stage 16 9,000 MP, Aeria Stage 17 10,500 MP, Aeria Stage 18 12,000 MP, Aeria Stage 19 13,500 MP, Aeria Stage 20 13,500 MP.
 
 **Powerups** (32): 1 Save Star 500 MP, 5 Save Stars 2,000 MP, 10 Save Stars 3,500 MP, 25 Save Stars 7,500 MP, Power Shield 500 MP, Turbo Power Shield 1,000 MP, Super Power Shield 2,000 MP, Mega Power Shield 3,000 MP, Lucky Blast 500 MP, Turbo Lucky Blast 1,000 MP, Super Lucky Blast 2,000 MP, Mega Lucky Blast 3,000 MP, Anti Gravity Boots 500 MP, Turbo Anti Gravity Boots 1,000 MP, Super Anti Gravity Boots 2,000 MP, Mega Anti Gravity Boots 3,000 MP, Magnet 500 MP, Turbo Magnet 1,000 MP, Super Magnet 2,000 MP, Mega Magnet 3,000 MP, Action Umbrella 500 MP, Turbo Action Umbrella 1,000 MP, Super Action Umbrella 2,000 MP, Mega Action Umbrella 3,000 MP, Balloon 500 MP, Turbo Balloon 1,000 MP, Super Balloon 2,000 MP, Mega Balloon 3,000 MP, Jump Boots 500 MP, Turbo Jump Boots 1,000 MP, Super Jump Boots 2,000 MP, Mega Jump Boots 3,000 MP.
 
 **Wallpapers** (20): Foxworthy #1 100 MP, Rosie #1 100 MP, Rosie #2 100 MP, Rocky #1 100 MP, Buster #1 100 MP, Bluto #1 100 MP, Bradley #1 100 MP, Pon Pon #1 100 MP, Mega Jump - Forest 100 MP, Redford #1 100 MP, Mega Jump - Look Closely 100 MP, Koko #1 100 MP, Chippy #1 100 MP, Ridley #1 100 MP, Mega Jump - Thunder Clouds 100 MP, Mega Jump - Galactic Core 100 MP, Redford #2 100 MP, Mega Jump - Edge of Space 100 MP, Mega Jump - Silvery Moon 100 MP, Rolf #1 free.
-1 of them: out of reach: its pictures were a download that is gone.
+1 of them: pictures missing.
 
 **Worlds** (4)
 
 | Name | Price | How it can be had |
 |---|---|---|
 | Prima | 5,000 MP | Mega Points |
-| Magica | 2,500 MP | Out of reach: its pictures were a download that is gone |
-| Aeria | 2,500 MP | Out of reach: its pictures were a download that is gone |
-| Eterna | 2,500 MP | Out of reach: its pictures were a download that is gone |
+| Magica | 2,500 MP | Pictures missing |
+| Aeria | 2,500 MP | Pictures missing |
+| Eterna | 2,500 MP | Pictures missing |
 
 **Pocket Powerups** (10): Mega Balloon 400 MP, Mega Lucky Blast 250 MP, Mega Magnet 400 MP, Mega Anti Gravity Boots 150 MP, Mega Shield 150 MP, No Powerups 400 MP, Lead Foot 250 MP, Double Time 400 MP, Mega Jump Boots 150 MP, Mega Umbrella 250 MP.
 
@@ -217,7 +216,7 @@ The catalog hides 18 characters, most of them seasonal. None of their pictures a
 
 ## 20.0.0
 
-The catalog hides 33 characters and the worlds Magica, Eterna and Aeria. Their pictures are not in the app, so touchHLE_MJ leaves them hidden.
+The catalog hides 33 characters and the worlds Magica, Eterna and Aeria. Their pictures are not in the app. 36 of its 37 downloads are the same files that 21.0.4 carries (the download addresses end in the same checksums), so with `--borrow-store-art` and 21.0.4 in the library all of them but Pirate Sheldon can be used (checked in play with Razzle and Redford P.I.).
 
 **Mega Points** (8)
 
@@ -236,7 +235,7 @@ The catalog hides 33 characters and the worlds Magica, Eterna and Aeria. Their p
 
 | Name | Price | How it can be had |
 |---|---|---|
-| Razzle | 1,500 MP | Out of reach: hidden, and its pictures were a download that is gone |
+| Razzle | 1,500 MP | Pictures missing; with --borrow-store-art, Mega Points (offered by touchHLE_MJ) |
 | Redford | 1,500 MP | Mega Points |
 | Bluto | 3,000 MP | Mega Points |
 | Rosie | 500 MP | Mega Points |
@@ -254,38 +253,38 @@ The catalog hides 33 characters and the worlds Magica, Eterna and Aeria. Their p
 | Tyrone | 2,000 MP | Mega Points |
 | Sheldon | 1,000 MP | Mega Points |
 | Pepper | 4,000 MP | Mega Points |
-| Slartie | 3,000 MP | Out of reach: hidden, and its pictures were a download that is gone |
-| Rolf | 2,000 MP | Out of reach: hidden, and its pictures were a download that is gone |
-| Redfridge | 5,000 MP | Out of reach: hidden, and its pictures were a download that is gone |
-| Yoo Hoo | 5,000 MP | Out of reach: hidden, and its pictures were a download that is gone |
-| 2nd Anniversary Redford | free | Out of reach: hidden, and its pictures were a download that is gone |
-| Frankenford | 1,500 MP | Out of reach: hidden, and its pictures were a download that is gone |
-| Jack O' Rabbit | 1,500 MP | Out of reach: hidden, and its pictures were a download that is gone |
-| Pepper's Ghost | 1,500 MP | Out of reach: hidden, and its pictures were a download that is gone |
-| Teen Rolf | 1,500 MP | Out of reach: hidden, and its pictures were a download that is gone |
-| Shellini | 1,500 MP | Out of reach: hidden, and its pictures were a download that is gone |
-| Moonkitten | 1,500 MP | Out of reach: hidden, and its pictures were a download that is gone |
-| Super Redford | 1,500 MP | Out of reach: hidden, and its pictures were a download that is gone |
-| Santa Redford | 1,500 MP | Out of reach: hidden, and its pictures were a download that is gone |
-| Chimp in a Box | 1,500 MP | Out of reach: hidden, and its pictures were a download that is gone |
-| Buster's Lights | 1,500 MP | Out of reach: hidden, and its pictures were a download that is gone |
-| Bryan | 1,500 MP | Out of reach: hidden, and its pictures were a download that is gone |
-| Redford P.I. | 1,500 MP | Out of reach: hidden, and its pictures were a download that is gone |
-| El Redford | 1,500 MP | Out of reach: hidden, and its pictures were a download that is gone |
-| Sue | 1,500 MP | Out of reach: hidden, and its pictures were a download that is gone |
-| Popper | 1,500 MP | Out of reach: hidden, and its pictures were a download that is gone |
-| Delia | 1,500 MP | Out of reach: hidden, and its pictures were a download that is gone |
-| St. Patty O' Ford | 1,500 MP | Out of reach: hidden, and its pictures were a download that is gone |
-| Pirate Sheldon | 1,500 MP | Out of reach: hidden, and its pictures were a download that is gone |
-| Snidley Rolflash | 1,500 MP | Out of reach: hidden, and its pictures were a download that is gone |
-| Stashford | 1,500 MP | Out of reach: hidden, and its pictures were a download that is gone |
-| FuMan Dizzy | 1,500 MP | Out of reach: hidden, and its pictures were a download that is gone |
-| Blanders | 1,500 MP | Out of reach: hidden, and its pictures were a download that is gone |
-| Rudrolf | 1,500 MP | Out of reach: hidden, and its pictures were a download that is gone |
-| Redford Elf | 1,500 MP | Out of reach: hidden, and its pictures were a download that is gone |
-| Pina | 1,500 MP | Out of reach: hidden, and its pictures were a download that is gone |
-| Radford | 1,500 MP | Out of reach: hidden, and its pictures were a download that is gone |
-| Uncle Samford | 1,500 MP | Out of reach: hidden, and its pictures were a download that is gone |
+| Slartie | 3,000 MP | Pictures missing; with --borrow-store-art, Mega Points (offered by touchHLE_MJ) |
+| Rolf | 2,000 MP | Pictures missing; with --borrow-store-art, Mega Points (offered by touchHLE_MJ) |
+| Redfridge | 5,000 MP | Pictures missing; with --borrow-store-art, Mega Points (offered by touchHLE_MJ) |
+| Yoo Hoo | 5,000 MP | Pictures missing; with --borrow-store-art, Mega Points (offered by touchHLE_MJ) |
+| 2nd Anniversary Redford | free | Pictures missing; with --borrow-store-art, Mega Points (offered by touchHLE_MJ) |
+| Frankenford | 1,500 MP | Pictures missing; with --borrow-store-art, Mega Points (offered by touchHLE_MJ) |
+| Jack O' Rabbit | 1,500 MP | Pictures missing; with --borrow-store-art, Mega Points (offered by touchHLE_MJ) |
+| Pepper's Ghost | 1,500 MP | Pictures missing; with --borrow-store-art, Mega Points (offered by touchHLE_MJ) |
+| Teen Rolf | 1,500 MP | Pictures missing; with --borrow-store-art, Mega Points (offered by touchHLE_MJ) |
+| Shellini | 1,500 MP | Pictures missing; with --borrow-store-art, Mega Points (offered by touchHLE_MJ) |
+| Moonkitten | 1,500 MP | Pictures missing; with --borrow-store-art, Mega Points (offered by touchHLE_MJ) |
+| Super Redford | 1,500 MP | Pictures missing; with --borrow-store-art, Mega Points (offered by touchHLE_MJ) |
+| Santa Redford | 1,500 MP | Pictures missing; with --borrow-store-art, Mega Points (offered by touchHLE_MJ) |
+| Chimp in a Box | 1,500 MP | Pictures missing; with --borrow-store-art, Mega Points (offered by touchHLE_MJ) |
+| Buster's Lights | 1,500 MP | Pictures missing; with --borrow-store-art, Mega Points (offered by touchHLE_MJ) |
+| Bryan | 1,500 MP | Pictures missing; with --borrow-store-art, Mega Points (offered by touchHLE_MJ) |
+| Redford P.I. | 1,500 MP | Pictures missing; with --borrow-store-art, Mega Points (offered by touchHLE_MJ) |
+| El Redford | 1,500 MP | Pictures missing; with --borrow-store-art, Mega Points (offered by touchHLE_MJ) |
+| Sue | 1,500 MP | Pictures missing; with --borrow-store-art, Mega Points (offered by touchHLE_MJ) |
+| Popper | 1,500 MP | Pictures missing; with --borrow-store-art, Mega Points (offered by touchHLE_MJ) |
+| Delia | 1,500 MP | Pictures missing; with --borrow-store-art, Mega Points (offered by touchHLE_MJ) |
+| St. Patty O' Ford | 1,500 MP | Pictures missing; with --borrow-store-art, Mega Points (offered by touchHLE_MJ) |
+| Pirate Sheldon | 1,500 MP | Pictures missing; hidden |
+| Snidley Rolflash | 1,500 MP | Pictures missing; with --borrow-store-art, Mega Points (offered by touchHLE_MJ) |
+| Stashford | 1,500 MP | Pictures missing; with --borrow-store-art, Mega Points (offered by touchHLE_MJ) |
+| FuMan Dizzy | 1,500 MP | Pictures missing; with --borrow-store-art, Mega Points (offered by touchHLE_MJ) |
+| Blanders | 1,500 MP | Pictures missing; with --borrow-store-art, Mega Points (offered by touchHLE_MJ) |
+| Rudrolf | 1,500 MP | Pictures missing; with --borrow-store-art, Mega Points (offered by touchHLE_MJ) |
+| Redford Elf | 1,500 MP | Pictures missing; with --borrow-store-art, Mega Points (offered by touchHLE_MJ) |
+| Pina | 1,500 MP | Pictures missing; with --borrow-store-art, Mega Points (offered by touchHLE_MJ) |
+| Radford | 1,500 MP | Pictures missing; with --borrow-store-art, Mega Points (offered by touchHLE_MJ) |
+| Uncle Samford | 1,500 MP | Pictures missing; with --borrow-store-art, Mega Points (offered by touchHLE_MJ) |
 
 **Stages** (80): Burning<br>Sands 6,000 MP, Sunshine<br>Glade 1,500 MP, Thunder<br>Clouds 7,500 MP, Silvery<br>Moon 9,000 MP, Starry<br>Sky 10,500 MP, Edge of<br>Space 12,000 MP, Treetop<br>Village 3,000 MP, Comet<br>Nebula 13,500 MP, Galactic<br>Core 15,000 MP, Sunshine<br>Glade 1,500 MP, Treetop<br>Village 3,000 MP, City of<br>Mists 4,500 MP, Burning<br>Sands 6,000 MP, Thunder<br>Clouds 7,500 MP, Silvery<br>Moon 9,000 MP, Starry<br>Sky 10,500 MP, Edge of<br>Space 12,000 MP, Comet<br>Nebula 13,500 MP, City of<br>Mists 4,500 MP, Galactic<br>Core 15,000 MP, Crystal<br>Falls 1,500 MP, Lost<br>Valley 3,000 MP, Rocky<br>Ruins 4,500 MP, Palm<br>Peaks 6,000 MP, Cloud<br>Forest 7,500 MP, Sunset<br>Castle 9,000 MP, Lava<br>Blast 10,500 MP, Planet<br>Fall 12,000 MP, Meteor<br>Storm 13,500 MP, Emerald<br>Bay 15,000 MP, Crystal<br>Falls 1,500 MP, Lost<br>Valley 3,000 MP, Rocky<br>Ruins 4,500 MP, Palm<br>Peaks 6,000 MP, Cloud<br>Forest 7,500 MP, Sunset<br>Castle 9,000 MP, Lava<br>Blast 10,500 MP, Planet<br>Fall 12,000 MP, Meteor<br>Storm 13,500 MP, Emerald<br>Bay 15,000 MP, Winding<br>Woods 1,500 MP, Spirit<br>Canyon 3,000 MP, Pillar of<br>the Sky 4,500 MP, Cloud<br>Village 6,000 MP, Mystic<br>Tree 7,500 MP, The Lost<br>Chasm 9,000 MP, Storm's<br>Edge 10,500 MP, Cosmic<br>Ruins 12,000 MP, Solar<br>Garden 13,500 MP, City of<br>Ghosts 15,000 MP, Winding<br>Woods 1,500 MP, Spirit<br>Canyon 3,000 MP, Pillar of<br>the Sky 4,500 MP, Cloud<br>Village 6,000 MP, Mystic<br>Tree 7,500 MP, The Lost<br>Chasm 9,000 MP, Storm's<br>Edge 10,500 MP, Cosmic<br>Ruins 12,000 MP, Solar<br>Garden 13,500 MP, City of<br>Ghosts 15,000 MP, Mossy<br>Cave 1,500 MP, Forest<br>Ruins 3,000 MP, Critter<br>Canopy 4,500 MP, Golden<br>Gorge 6,000 MP, Rocky<br>Drift 7,500 MP, Royal<br>Haven 9,000 MP, Soaring<br>Mines 10,500 MP, Ocean<br>Skies 12,000 MP, Cloud<br>Caravan 13,500 MP, The<br>Portal 15,000 MP, Mossy<br>Cave 1,500 MP, Forest<br>Ruins 3,000 MP, Critter<br>Canopy 4,500 MP, Golden<br>Gorge 6,000 MP, Rocky<br>Drift 7,500 MP, Royal<br>Haven 9,000 MP, Soaring<br>Mines 10,500 MP, Ocean<br>Skies 12,000 MP, Cloud<br>Caravan 13,500 MP, The<br>Portal 13,500 MP.
 
@@ -299,9 +298,9 @@ The catalog hides 33 characters and the worlds Magica, Eterna and Aeria. Their p
 | Name | Price | How it can be had |
 |---|---|---|
 | Prima | 5,000 MP | Mega Points |
-| Magica | 2,500 MP | Out of reach: hidden, and its pictures were a download that is gone |
-| Aeria | 2,500 MP | Out of reach: hidden, and its pictures were a download that is gone |
-| Eterna | 2,500 MP | Out of reach: hidden, and its pictures were a download that is gone |
+| Magica | 2,500 MP | Pictures missing; with --borrow-store-art, Mega Points (offered by touchHLE_MJ) |
+| Aeria | 2,500 MP | Pictures missing; with --borrow-store-art, Mega Points (offered by touchHLE_MJ) |
+| Eterna | 2,500 MP | Pictures missing; with --borrow-store-art, Mega Points (offered by touchHLE_MJ) |
 
 **Pocket Powerups** (10): Balloon 400 MP, Lucky Blast 250 MP, Magnet 400 MP, Anti Gravity Boots 150 MP, Shield 150 MP, No Powerups 400 MP, Lead Foot 250 MP, Double Time 400 MP, Jump Boots 150 MP, Umbrella 250 MP.
 
